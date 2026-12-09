@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { Navigate } from 'react-router-dom';
 
 /** Outpass pages of each portal. Every page is its own chunk. */
 const page = (loader) => lazy(loader);
@@ -14,6 +15,12 @@ const TrackOutpassPage = page(() => import('@/features/outpass/pages/TrackOutpas
 const GenerateOutpassPage = page(() => import('@/features/outpass/pages/GenerateOutpassPage.jsx'));
 const WardenNoticesPage = page(() => import('@/features/outpass/pages/WardenNoticesPage.jsx'));
 const OutpassAdminDashboard = page(() => import('@/features/outpass/admin/OutpassAdminDashboard.jsx'));
+const AcademicStructurePage = page(() => import('@/features/academic/AcademicStructurePage.jsx'));
+const AcademicDashboardPage = page(() => import('@/features/academic/AcademicDashboardPage.jsx'));
+const AcademicListPage = page(() => import('@/features/academic/AcademicListPage.jsx'));
+const StudentAllocationPage = page(() => import('@/features/academic/StudentAllocationPage.jsx'));
+const PromotionPage = page(() => import('@/features/academic/PromotionPage.jsx'));
+const ClassDetailPage = page(() => import('@/features/academic/ClassDetailPage.jsx'));
 const AssignmentsPage = page(() => import('@/features/outpass/admin/AssignmentsPage.jsx'));
 const OutpassPoliciesPage = page(() => import('@/features/outpass/admin/OutpassPoliciesPage.jsx'));
 const OutpassSchedulesPage = page(() => import('@/features/outpass/admin/OutpassSchedulesPage.jsx'));
@@ -40,6 +47,8 @@ export const studentOutpassRoutes = [
 const approverRoutes = ({ students, pending, forwardedTo, reports }) => [
   { index: true, element: <OutpassDashboardPage /> },
   { path: 'students', element: <OutpassStudentsPage title={students} description="Choose a student to see their outpasses." /> },
+  // The Academic Hierarchy page was removed from every portal; old links go to the dashboard.
+  { path: 'hierarchy', element: <Navigate to=".." relative="path" replace /> },
   list('', 'All Applications', undefined, 'Every application that has reached you.'),
   list('pending', pending, { view: 'pending' }, 'Emergencies first, then the longest wait.', 'Nothing is waiting for you'),
   list('emergency', 'Emergency Requests', { view: 'emergency' }, 'High-priority requests that reached you.', 'No emergency requests'),
@@ -87,9 +96,20 @@ export const adminOutpassRoutes = [
   list('approved', 'Approved Outpasses', { view: 'approved' }, 'Finally approved by the Hostel Warden (or by the Dean, before the warden stage), including those that have expired or were revoked since.'),
   list('rejected', 'Rejected Applications', { view: 'rejected' }),
   list('generated', 'Generated Outpasses', { documentStatus: 'GENERATED' }),
-  list('warden-notifications', 'Warden Notifications', { wardenStatus: 'ANY' }, 'Outpasses approved before the warden stage existed, whose warden was informed, with the delivery state.'),
+  // The Warden Notifications module was removed; old links land on All Applications.
+  { path: 'outpasses/warden-notifications', element: <Navigate to="/admin/outpasses" replace /> },
   { path: 'outpass-students', element: <OutpassStudentsPage incomplete title="Students with Missing Approvers" description="They can't submit an outpass until every approver, the department and the room are set." /> },
   { path: 'outpass-assignments', element: <AssignmentsPage /> },
+  // Academic Management (the old academic-structure address redirects here).
+  { path: 'academic', element: <AcademicDashboardPage /> },
+  { path: 'academic/students', element: <StudentAllocationPage /> },
+  { path: 'academic/promotion', element: <PromotionPage /> },
+  { path: 'academic/staff', element: <AssignmentsPage /> },
+  { path: 'academic/hierarchy', element: <Navigate to="/admin/academic" replace /> },
+  { path: 'academic/classes/:id', element: <ClassDetailPage /> },
+  { path: 'academic/:entity', element: <AcademicListPage /> },
+  { path: 'academic-structure', element: <AcademicStructurePage /> },
+  { path: 'academic-hierarchy', element: <Navigate to="/admin/academic" replace /> },
   { path: 'outpass-policies', element: <OutpassPoliciesPage /> },
   { path: 'university-calendar', element: <UniversityCalendarPage /> },
   { path: 'outpass-reports', element: <OutpassReportsPage title="Outpass Reports" initial="monthly" /> },

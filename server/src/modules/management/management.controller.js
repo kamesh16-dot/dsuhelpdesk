@@ -10,6 +10,9 @@ import * as management from './management.service.js';
 const id = (req) => req.validated.params.id;
 
 // ─── Management users (admin only) ─────────────────────────────────────────
+export async function nextEmployeeCode(req, res) {
+  sendSuccess(res, { employeeCode: await management.nextEmployeeCode(req.validated.query.role) });
+}
 export async function listUsers(req, res) {
   const { items, meta } = await management.listUsers(req.validated.query);
   sendSuccess(res, items, { meta });

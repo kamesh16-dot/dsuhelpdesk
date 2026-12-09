@@ -37,6 +37,14 @@ const scopeText = (user) => {
   return user.role === 'warden' ? 'No hostel assigned' : 'Directly assigned complaints';
 };
 
+/** The school(s) a mentor, HOD, AD or dean works in, from their home department and assignments. */
+const schoolText = (user) => {
+  if (!ACADEMIC_ROLES.includes(user.role)) return '—';
+  const names = (user.schools ?? []).map((school) => school.name);
+  if (user.universityWide) names.unshift('All schools');
+  return names.length ? names.join(', ') : 'Not set';
+};
+
 const PLURAL = { mentor: 'Mentors', hod: 'Heads of Department', ad: 'ADs (Associate Deans)', dean: 'Deans', warden: 'Hostel Wardens' };
 
 /** Management accounts with their scopes. `role` limits the page to one kind of account. */
@@ -79,6 +87,9 @@ export default function UsersPage({ role }) {
         </div>
       ),
     },
+    ...(!role || ACADEMIC_ROLES.includes(role)
+      ? [{ key: 'school', header: 'School', render: (row) => <span className={schoolText(row) === 'Not set' ? 'text-sm font-medium text-amber-700' : 'text-sm text-slate-700'}>{schoolText(row)}</span> }]
+      : []),
     { key: 'scope', header: 'Scope', render: (row) => <span className="text-sm text-slate-600">{scopeText(row)}</span> },
     {
       key: 'status',
@@ -173,6 +184,7 @@ export default function UsersPage({ role }) {
           open
           user={dialog.user}
           defaultRole={role}
+          fixedRole={Boolean(role)}
           hostels={lookups.data?.hostels}
           departments={lookups.data?.departments}
           onClose={() => setDialog(null)}

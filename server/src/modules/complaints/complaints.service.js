@@ -115,7 +115,12 @@ export async function createStudentComplaint(user, input, files = []) {
 
   const { category, problem, customProblem } = await resolveProblem(input.categoryId, input.problemId, input.customProblem);
   const classification = await resolveStateClassification(category, input.stateClassificationId);
-  const route = await routeNewComplaint(category);
+  const place = (
+    await pool.query('SELECT b.hostel_id AS "hostelId", b.id AS "blockId" FROM rooms r JOIN blocks b ON b.id = r.block_id WHERE r.id = $1', [
+      assignment.room_id,
+    ])
+  ).rows[0];
+  const route = await routeNewComplaint(category, pool, place ?? null);
   const slaHours = (await getSlaHours())[input.priority];
   const dueAt = new Date(Date.now() + slaHours * 3600_000);
 

@@ -53,8 +53,8 @@ function verificationResponse(otp, destination, code) {
 export async function resolveQrCode(token) {
   const { room, roomQrId } = await resolvePlacement({ qrToken: token });
   await qrCodesRepository.recordScan(roomQrId);
-  const departments = await studentsRepository.listRegistryDepartments();
-  return { room: qrCodesRepository.toRoomSummary(room), departments };
+  const [departments, departmentSchools] = await Promise.all([studentsRepository.listRegistryDepartments(), studentsRepository.listRegistryDepartmentSchools()]);
+  return { room: qrCodesRepository.toRoomSummary(room), departments, departmentSchools };
 }
 
 /** Step 0 — what the student sees after scanning the hostel's QR code: its floors and rooms to choose from. */
@@ -62,11 +62,12 @@ export async function resolveHostelQrCode(token) {
   const qr = await qrCodesRepository.findHostelQrByToken(token);
   if (!qrCodesRepository.isHostelQrUsable(qr)) throw qrInvalid();
   await qrCodesRepository.recordHostelScan(qr.qr_id);
-  const [blocks, departments] = await Promise.all([
+  const [blocks, departments, departmentSchools] = await Promise.all([
     qrCodesRepository.hostelRoomChoices(qr.hostel_id),
     studentsRepository.listRegistryDepartments(),
+    studentsRepository.listRegistryDepartmentSchools(),
   ]);
-  return { hostel: { name: qr.hostel_name, code: qr.hostel_code, type: qr.hostel_type }, blocks, departments };
+  return { hostel: { name: qr.hostel_name, code: qr.hostel_code, type: qr.hostel_type }, blocks, departments, departmentSchools };
 }
 
 /**

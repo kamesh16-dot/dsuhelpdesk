@@ -132,3 +132,36 @@ Removed on 2026-12-08, together with student restrictions.
 - [~] Real email, printing on paper, some admin dialogs in the browser and real university data are **Pending Verification**
 
 Every item: [docs/outpass/CHECKLIST.md](docs/outpass/CHECKLIST.md).
+
+## Academic hierarchy (2026-12-09)
+- [x] Master data CRUD (programmes, academic years, batches, sections, classes) with in-use protection and audit
+- [x] Every department belongs to a school (app-level); existing dev departments still need one (admin task)
+- [x] Student ↔ department/programme/class consistency enforced by the DB trigger; roll number unique
+- [x] Mentor/HOD home department; out-of-department assignments refused
+- [x] AD per department or school; Dean per school; automatic resolution
+- [x] Hierarchy and student lists scoped by role in SQL (403 for student and warden)
+- [x] Import validation for roll number, AD, programme, section, batch and mentor department
+- [~] Client pages: Academic Structure and Academic Hierarchy unit-tested and built; not clicked in a browser
+
+## Academic Structure Management (2026-12-09)
+- [x] Migration 012 additive; dev DB backed up after applying (see TEST_REPORT note) and counts verified unchanged
+- [x] Lists: search, status, filters, pagination, record counts, timestamps (server tests + client tests)
+- [x] Programme offered by several departments; withdrawing an in-use offering refused
+- [x] Class unique per department/programme/batch/session/year/section
+- [x] Dashboard counts incl. students/classes without class or mentor (server test)
+- [x] Student allocation: class, mentor (home-department rule), department transfer; history + audit (server + client tests)
+- [x] Promotion: preview, skip, confirm, stale check, graduation, run history (server + client tests)
+- [x] Import: class column, unknown/inactive/mismatched class, programme not offered; no auto-created masters
+- [x] Admin-only on the server (403 for HOD)
+- [x] Old `/admin/academic-structure` address redirects
+- [ ] Browser click-through and responsive check
+
+## Class management (2026-12-09)
+- [x] Range create A1–A3 (sections only after confirmation, skip existing, 403 for HOD) — server + client tests
+- [x] Class mentor assign / refuse other department / remove / 409 when none — server + client tests
+- [x] Import into a class with only name/register/email/phone columns — server test
+- [x] Remove from class keeps department/section, writes history — server + client tests
+- [ ] Browser click-through
+- [x] Academic Hierarchy gone from all portals (routes redirect) — client tests
+- [x] Boys-only supervisor skipped for a Girls Hostel complaint; forward/assign across hostels refused; department+hostel fallback — server tests
+- [x] Assign/forward dialogs hide other-hostel staff/supervisors — client tests

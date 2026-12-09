@@ -18,7 +18,7 @@ const blockKey = (s) => locKey(s).replace(/^block\s*/, '');
 const looseRoom = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export async function loadReferences(db) {
-  const [hostels, blocks, rooms, reservations, departments, schools, faculty, wardenScopes, hods, deans, classMentors] = await Promise.all([
+  const [hostels, blocks, rooms, reservations, departments, schools, faculty, wardenScopes, hods, deans, classMentors, programmes, batches, sections, ads, rolls, classes] = await Promise.all([
     db.query('SELECT id, name, code, is_active FROM hostels WHERE deleted_at IS NULL'),
     db.query('SELECT id, hostel_id, name, code, is_active FROM blocks WHERE deleted_at IS NULL'),
     db.query(
@@ -29,12 +29,19 @@ export async function loadReferences(db) {
     db.query(`SELECT sr.id, sr.allocated_room_id FROM student_registry sr WHERE sr.allocated_room_id IS NOT NULL AND sr.is_active AND ${ROSTER_UNREGISTERED}`),
     db.query('SELECT id, name, code, aliases, is_active, school_id FROM academic_departments WHERE deleted_at IS NULL'),
     db.query('SELECT id, name, code FROM schools WHERE deleted_at IS NULL'),
-    db.query(`SELECT u.id, u.full_name, u.email, m.role::text AS role, m.employee_code, u.is_active FROM management_staff m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
-               WHERE m.role::text IN ('mentor', 'hod', 'dean', 'warden')`),
+    db.query(`SELECT u.id, u.full_name, u.email, m.role::text AS role, m.employee_code, u.is_active, m.academic_department_id FROM management_staff m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+               WHERE m.role::text IN ('mentor', 'hod', 'ad', 'dean', 'warden')`),
     db.query('SELECT user_id, hostel_id, block_id FROM management_hostel_scopes'),
     db.query('SELECT department_id, hod_id FROM hod_assignments WHERE ended_at IS NULL'),
     db.query('SELECT school_id, dean_id FROM dean_assignments WHERE ended_at IS NULL'),
     db.query('SELECT department_id, academic_year, section, mentor_id FROM mentor_assignments WHERE ended_at IS NULL AND department_id IS NOT NULL'),
+    db.query(`SELECT p.id, p.name, p.code, p.is_active, COALESCE(array_agg(dp.department_id) FILTER (WHERE dp.department_id IS NOT NULL), '{}') AS department_ids
+                FROM programmes p LEFT JOIN department_programmes dp ON dp.programme_id = p.id WHERE p.deleted_at IS NULL GROUP BY p.id`),
+    db.query('SELECT id, label, is_active FROM batches WHERE deleted_at IS NULL'),
+    db.query('SELECT code FROM sections WHERE is_active'),
+    db.query('SELECT school_id, department_id, ad_id FROM ad_assignments WHERE ended_at IS NULL'),
+    db.query('SELECT roll_number, register_number FROM student_registry WHERE roll_number IS NOT NULL UNION SELECT roll_number, register_number FROM students WHERE roll_number IS NOT NULL'),
+    db.query('SELECT id, name, department_id, programme_id, batch_id, student_year, section, is_active FROM academic_classes WHERE deleted_at IS NULL'),
   ]);
   const blockMap = new Map(blocks.rows.map((b) => [b.id, { ...b, rooms: [] }]));
   const hostelList = hostels.rows.map((h) => ({ ...h, blocks: blocks.rows.filter((b) => b.hostel_id === h.id).map((b) => blockMap.get(b.id)) }));
@@ -49,7 +56,9 @@ export async function loadReferences(db) {
   for (const r of reservations.rows) roomMap.get(r.allocated_room_id)?.reservedBy.add(r.id);
   return {
     hostels: hostelList, rooms: roomMap, departments: departments.rows, schools: schools.rows, faculty: faculty.rows, wardenScopes: wardenScopes.rows,
-    hods: hods.rows, deans: deans.rows, classMentors: classMentors.rows,
+    hods: hods.rows, deans: deans.rows, classMentors: classMentors.rows, programmes: programmes.rows, batches: batches.rows,
+    sections: new Set(sections.rows.map((s) => s.code)), ads: ads.rows, rollOwners: new Map(rolls.rows.map((r) => [r.roll_number, r.register_number])),
+    classes: classes.rows,
   };
 }
 
@@ -72,7 +81,7 @@ export function resolveDepartment(text, departments) {
   return { department: unique[0] };
 }
 
-const FACULTY_LABELS = { mentor: 'mentor', hod: 'HOD', dean: 'dean', warden: 'hostel warden' };
+const FACULTY_LABELS = { mentor: 'mentor', hod: 'HOD', ad: 'AD', dean: 'dean', warden: 'hostel warden' };
 
 /** Resolve an employee ID, email or exact name to one active account with the given role. Similar names are never guessed. */
 export function resolveFaculty(text, role, refs) {
@@ -88,7 +97,7 @@ export function resolveFaculty(text, role, refs) {
 }
 
 /** Check the outpass columns against the faculty assignments. Only the mentor is written by the import. */
-function checkAuthorities({ normalized, resolved, refs, add }) {
+function checkAuthorities({ normalized, resolved, refs, add, targetClassId = null }) {
   const department = refs.departments.find((d) => d.id === resolved.departmentId);
   const nameOf = (id) => refs.faculty.find((f) => f.id === id)?.full_name;
   const find = (role) => {
@@ -99,7 +108,7 @@ function checkAuthorities({ normalized, resolved, refs, add }) {
   };
   if (normalized.school) {
     const school = refs.schools.find((s) => [s.name, s.code].some((v) => deptKey(v) === deptKey(normalized.school)));
-    if (!school) add('school', 'unknown_school', 'error', `School "${normalized.school}" does not exist.`, 'Add it under Faculty Assignments, or correct the name.');
+    if (!school) add('school', 'unknown_school', 'error', `School "${normalized.school}" does not exist.`, 'Add it under Academic Management → Schools, or correct the name.');
     else if (department && department.school_id !== school.id) {
       add('school', 'school_mismatch', 'error', `${department.name} does not belong to ${school.name}.`, 'Correct the row, or move the department under Faculty Assignments.');
     }
@@ -112,6 +121,54 @@ function checkAuthorities({ normalized, resolved, refs, add }) {
   compare('hod', find('hod'), refs.hods.find((h) => h.department_id === department?.id)?.hod_id, department?.name);
   const dean = refs.deans.find((d) => d.school_id !== null && d.school_id === department?.school_id) ?? refs.deans.find((d) => d.school_id === null);
   compare('dean', find('dean'), dean?.dean_id, department?.name);
+  // AD: a department assignment wins over the school's, which wins over a university-wide one.
+  const ad = refs.ads.find((a) => a.department_id && a.department_id === department?.id)
+    ?? refs.ads.find((a) => !a.department_id && a.school_id !== null && a.school_id === department?.school_id) ?? refs.ads.find((a) => !a.department_id && a.school_id === null);
+  compare('ad', find('ad'), ad?.ad_id, department?.name);
+
+  // Master data: programme of the department, batch and section from the lists. Nothing is guessed.
+  if (normalized.course && department) {
+    // Degree programmes the department offers; "B.Tech", "BTech" and "b tech" are the same programme.
+    const own = refs.programmes.filter((x) => x.department_ids.includes(department.id));
+    const hit = own.find((x) => [x.name, x.code].some((v) => v && deptKey(v) === deptKey(normalized.course)));
+    if (hit && !hit.is_active) add('course', 'inactive_programme', 'error', `Programme "${hit.name}" is inactive.`);
+    else if (hit) Object.assign(resolved, { programmeId: hit.id, programme: hit.name });
+    else if (own.length) {
+      add('course', 'unknown_programme', 'error', `${department.name} does not offer "${normalized.course}".`, `Use one of: ${own.filter((x) => x.is_active).map((x) => x.name).join(', ')}.`);
+    }
+  }
+  // Class: one of the department's classes, agreeing with the row's year, section and programme. Never guessed.
+  if (normalized.class && department) {
+    const own = refs.classes.filter((c) => c.department_id === department.id);
+    // Class names can repeat across batches; the class chosen for a class import wins.
+    const named = own.filter((c) => deptKey(c.name) === deptKey(normalized.class));
+    const cls = named.find((c) => c.id === targetClassId) ?? named[0];
+    if (!cls) {
+      add('class', 'unknown_class', 'error', `${department.name} has no class "${normalized.class}".`, own.length ? `Use one of: ${own.filter((c) => c.is_active).map((c) => c.name).join(', ')}.` : 'Add it under Academic Management → Classes.');
+    } else if (!cls.is_active) add('class', 'inactive_class', 'error', `Class "${cls.name}" is inactive.`);
+    else if (normalized.academic_year && cls.student_year !== normalized.academic_year) {
+      add('class', 'class_mismatch', 'error', `Class "${cls.name}" is a year ${cls.student_year} class, but the row says year ${normalized.academic_year}.`);
+    } else if (normalized.section && cls.section && cls.section !== normalized.section) {
+      add('class', 'class_mismatch', 'error', `Class "${cls.name}" is section ${cls.section}, but the row says ${normalized.section}.`);
+    } else if (resolved.programmeId && cls.programme_id && cls.programme_id !== resolved.programmeId) {
+      add('class', 'class_mismatch', 'error', `Class "${cls.name}" is for another programme.`);
+    } else Object.assign(resolved, { classId: cls.id, className: cls.name });
+  }
+  // A class is its section: a row with a section (A1) but no class column joins the department's class A1 of that year.
+  if (!normalized.class && normalized.section && department && !resolved.classId) {
+    const hits = refs.classes.filter((c) => c.department_id === department.id && c.is_active && c.section === normalized.section
+      && (!normalized.academic_year || c.student_year === normalized.academic_year)
+      && (!resolved.programmeId || !c.programme_id || c.programme_id === resolved.programmeId));
+    if (hits.length === 1) Object.assign(resolved, { classId: hits[0].id, className: hits[0].name });
+  }
+  if (normalized.batch && refs.batches.length) {
+    const hit = refs.batches.find((b) => b.label === String(normalized.batch).replace(/\s+/g, ''));
+    if (hit?.is_active) resolved.batchId = hit.id;
+    else add('batch', 'batch_not_in_list', 'warning', `Batch "${normalized.batch}" is not in the batch list; it is kept as text only.`, 'Add it under Academic Structure → Batches to link it.');
+  }
+  if (normalized.section && !refs.sections.has(normalized.section)) {
+    add('section', 'unknown_section', 'error', `Section ${normalized.section} is not in the section list.`, 'Add it under Academic Structure → Sections, or correct the row.');
+  }
   const warden = find('warden');
   if (warden && !resolved.roomId) add('warden', 'warden_not_checked', 'warning', 'The warden cannot be checked without a room. Wardens are assigned by hostel.');
   else if (warden && !refs.wardenScopes.some((s) => s.user_id === warden.id && s.hostel_id === resolved.hostelId && (s.block_id === null || s.block_id === resolved.blockId))) {
@@ -121,7 +178,9 @@ function checkAuthorities({ normalized, resolved, refs, add }) {
   if (mentor) {
     const classes = refs.classMentors.filter((c) => c.department_id === department?.id && c.academic_year === normalized.academic_year);
     const own = classes.find((c) => c.section && c.section === normalized.section) ?? classes.find((c) => !c.section);
-    Object.assign(resolved, { mentorId: mentor.id, mentor: mentor.full_name, classMentorId: own?.mentor_id ?? null });
+    if (mentor.academic_department_id && department && mentor.academic_department_id !== department.id) {
+      add('mentor', 'mentor_department_mismatch', 'error', `${mentor.full_name} is a mentor of another department, not ${department.name}.`, 'Choose a mentor of this department.');
+    } else Object.assign(resolved, { mentorId: mentor.id, mentor: mentor.full_name, classMentorId: own?.mentor_id ?? null });
   }
 }
 
@@ -190,13 +249,13 @@ export async function loadIdentities(db, registerNumbers, emails) {
   const [roster, accounts] = await Promise.all([
     db.query(
       `SELECT sr.id, sr.register_number, sr.full_name, sr.email, sr.mobile, sr.alternate_mobile, sr.department, sr.academic_year,
-              sr.course, sr.batch, sr.section, sr.admission_date, sr.expected_graduation_date, sr.allocated_room_id, sr.bed_number, sr.is_active, sr.source,
+              sr.course, sr.batch, sr.section, sr.roll_number, sr.admission_date, sr.expected_graduation_date, sr.allocated_room_id, sr.bed_number, sr.is_active, sr.source,
               (SELECT ma.mentor_id FROM mentor_assignments ma WHERE ma.registry_id = sr.id AND ma.ended_at IS NULL) AS mentor_id
          FROM student_registry sr WHERE sr.register_number = ANY($1::text[]) OR sr.email = ANY($2::text[])`,
       [registerNumbers, emails],
     ),
     db.query(
-      `SELECT u.id, u.role, u.email, u.full_name, u.mobile, s.register_number, s.registry_id, s.department, s.academic_year, s.course,
+      `SELECT u.id, u.role, u.email, u.full_name, u.mobile, s.register_number, s.registry_id, s.department, s.academic_year, s.course, s.roll_number,
               s.batch, s.section, s.admission_date, s.expected_graduation_date, s.alternate_mobile, s.bed_number, ra.room_id,
               (SELECT v.mentor_id FROM student_outpass_authorities v WHERE v.student_id = s.user_id AND v.mentor_source = 'student') AS mentor_id
          FROM users u
@@ -216,14 +275,17 @@ export async function loadIdentities(db, registerNumbers, emails) {
 }
 
 /** Normalise one row from its mapped cells and administrator overrides. */
-export function normaliseRow(row, columns, settings) {
+export function normaliseRow(row, columns, settings, defaults = {}) {
   const normalized = {};
   const original = {};
   const issues = [];
   for (const field of FIELDS) {
     const hasOverride = Object.hasOwn(row.overrides ?? {}, field.key);
-    if (!hasOverride && columns[field.key] === undefined) continue;
-    const cell = hasOverride ? textCell(row.overrides[field.key]) : row.raw?.[columns[field.key]] ?? null;
+    const sheetCell = columns[field.key] !== undefined ? row.raw?.[columns[field.key]] ?? null : null;
+    // A class import fills in the class's values where the sheet has no column or an empty cell.
+    const fallback = !hasOverride && defaults[field.key] !== undefined && !cellText(sheetCell).trim();
+    if (!hasOverride && !fallback && columns[field.key] === undefined) continue;
+    const cell = hasOverride ? textCell(row.overrides[field.key]) : fallback ? textCell(defaults[field.key]) : sheetCell;
     const out = NORMALISERS[field.type](cell, { max: field.max, graduationMonthDay: settings.graduationMonthDay });
     // The spreadsheet value is always kept as the original, even after a correction.
     original[field.key] = columns[field.key] !== undefined ? cellText(row.raw?.[columns[field.key]]) : '';
@@ -240,6 +302,7 @@ const CURRENT = {
   alternate_mobile: (r, a) => (a ? a.alternate_mobile : r?.alternate_mobile),
   department: (r, a) => a?.department ?? r?.department,
   academic_year: (r, a) => a?.academic_year ?? r?.academic_year,
+  roll_number: (r, a) => (a ? a.roll_number : r?.roll_number),
   course: (r, a) => (a ? a.course : r?.course),
   batch: (r, a) => (a ? a.batch : r?.batch),
   section: (r, a) => (a ? a.section : r?.section),
@@ -259,15 +322,17 @@ const CURRENT = {
  * @param {Record<number, string>} p.headers column index → header text
  * @param {'skip'|'update'|'strict_new'} p.mode
  */
-export function validateRows({ rows, columns, headers, mode, settings, refs, identities }) {
+export function validateRows({ rows, columns, headers, mode, settings, refs, identities, defaults = {}, targetClassId = null }) {
   const columnOf = (field) => (columns[field] !== undefined ? headers[columns[field]] || `Column ${columns[field] + 1}` : field === 'room' ? headers[columns.room_number] : null);
   const firstReg = new Map();
+  const firstRoll = new Map();
   const emailRegs = new Map();
   const prepared = rows.map((row) => {
     if (['imported', 'updated'].includes(row.status)) return { row, frozen: true };
-    const n = normaliseRow(row, columns, settings);
+    const n = normaliseRow(row, columns, settings, defaults);
     if (!row.excluded) {
       if (n.normalized.register_number && !firstReg.has(n.normalized.register_number)) firstReg.set(n.normalized.register_number, row.row_number);
+      if (n.normalized.roll_number && !firstRoll.has(n.normalized.roll_number)) firstRoll.set(n.normalized.roll_number, row.row_number);
       if (n.normalized.email) emailRegs.set(n.normalized.email, new Set([...(emailRegs.get(n.normalized.email) ?? []), n.normalized.register_number ?? `row${row.row_number}`]));
     }
     return { row, ...n };
@@ -314,7 +379,7 @@ export function validateRows({ rows, columns, headers, mode, settings, refs, ide
         settings.requireRoom ? 'A room allocation is required.' : 'No room allocated; the student will choose a room when registering by QR.');
     }
 
-    checkAuthorities({ normalized, resolved, refs, add });
+    checkAuthorities({ normalized, resolved, refs, add, targetClassId });
 
     // ─── Duplicates and identity ───
     const reg = normalized.register_number;
@@ -325,6 +390,13 @@ export function validateRows({ rows, columns, headers, mode, settings, refs, ide
     const changes = {};
     if (reg && firstReg.get(reg) !== row.row_number && !row.excluded) {
       add('register_number', 'duplicate_in_file', 'error', `Same register number as row ${firstReg.get(reg)}.`, 'Remove or exclude the repeated row.');
+    }
+    const roll = normalized.roll_number;
+    if (roll && firstRoll.get(roll) !== row.row_number && !row.excluded) {
+      add('roll_number', 'duplicate_in_file', 'error', `Same roll number as row ${firstRoll.get(roll)}.`, 'Each student needs their own roll number.');
+    }
+    if (roll && refs.rollOwners.has(roll) && refs.rollOwners.get(roll) !== reg) {
+      add('roll_number', 'roll_number_in_use', 'error', `Roll number ${roll} belongs to student ${refs.rollOwners.get(roll)}.`, 'Check both records; the import will not merge different students.');
     }
     if (email && (emailRegs.get(email)?.size ?? 0) > 1 && !row.excluded) {
       add('email', 'duplicate_email_in_file', 'error', 'The same email is used for different students in this file.');
@@ -368,6 +440,9 @@ export function validateRows({ rows, columns, headers, mode, settings, refs, ide
         }
       }
     }
+
+    // An existing student's class changes through Student Allocation, which keeps their academic history.
+    if (action === 'update' && resolved.classId && normalized.class) add('class', 'class_not_applied', 'warning', 'The class of an existing student is not changed by an import. Use Academic Management → Student Allocation.');
 
     // ─── Room capacity (rows in file order) ───
     const usesRoom = resolved.roomId && !row.excluded && (action === 'create' || (action === 'update' && changes.room?.approved));

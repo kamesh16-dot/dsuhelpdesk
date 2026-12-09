@@ -5,7 +5,7 @@ import { likePattern } from '../../utils/request.js';
 /** An active staff account (for assignment). */
 export async function findActiveStaffMember(staffId, db = pool) {
   const { rows } = await db.query(
-    `SELECT u.id, u.full_name, ms.staff_code, ms.availability, ms.department_id
+    `SELECT u.id, u.full_name, ms.staff_code, ms.availability, ms.department_id, ms.hostel_id, ms.block_id
        FROM users u JOIN maintenance_staff ms ON ms.user_id = u.id
       WHERE u.id = $1 AND u.is_active AND u.deleted_at IS NULL`,
     [staffId],

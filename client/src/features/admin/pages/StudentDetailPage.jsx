@@ -146,8 +146,14 @@ export default function StudentDetailPage() {
               <DescriptionList
                 columns={1}
                 items={[
+                  { label: 'Roll number', value: current.rollNumber },
+                  { label: 'School', value: current.school?.name ?? 'Department not in a school' },
                   { label: 'Department', value: current.department },
-                  { label: 'Course', value: current.course },
+                  { label: 'Programme', value: current.programme?.name ?? current.course },
+                  { label: 'Class', value: current.class?.name },
+                  ...['mentor', 'hod', 'ad', 'dean'].map((key) => ({
+                    label: { mentor: 'Mentor', hod: 'HOD', ad: 'AD', dean: 'Dean' }[key], value: current.authorities?.[key]?.name ?? 'Not assigned',
+                  })),
                   { label: 'Academic year', value: formatAcademicYear(current.academicYear) },
                   { label: 'Section', value: current.section },
                   { label: 'Batch', value: current.batch },

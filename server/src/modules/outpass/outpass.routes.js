@@ -8,6 +8,8 @@ import { ApiError } from '../../utils/ApiError.js';
 import { actorFrom } from '../../utils/request.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import { sendExport } from '../../utils/tableExport.js';
+import { hierarchyFor } from '../academic/academic.hierarchy.js';
+import { academicOptionsHandler } from '../academic/academic.routes.js';
 import { idParamSchema } from '../../utils/validators.js';
 import { loadViewer } from './outpass.access.js';
 import * as adminService from './outpass.admin.service.js';
@@ -38,6 +40,7 @@ const show = handle(async (req, res, viewer) => sendSuccess(res, await getOutpas
 
 /** Read endpoints every outpass portal has. */
 function addPortalRoutes(router) {
+  router.get('/academic-options', academicOptionsHandler);
   router.get('/dashboard', handle(async (_req, res, viewer) => sendSuccess(res, await insights.dashboard(viewer))));
   addListRoutes(router, '/outpasses');
 }
@@ -117,6 +120,8 @@ function addDecisionRoutes(router) {
 function approverRouter(level) {
   const router = Router();
   addPortalRoutes(router);
+  // Their own branch of University → School → Dean → AD → HOD → Mentor → Student, scoped in SQL.
+  router.get('/hierarchy', handle(async (_req, res, viewer) => sendSuccess(res, await hierarchyFor(viewer))));
   router.get('/outpasses', query(v.listSchema), list());
   for (const view of ['pending', 'approved', 'rejected', 'emergency']) router.get(`/outpasses/${view}`, query(v.listSchema), list({ view }));
   if (level.role === ROLES.DEAN) {

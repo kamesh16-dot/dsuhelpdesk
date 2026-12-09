@@ -7,22 +7,26 @@ import Button from '@/components/ui/Button.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Modal from '@/components/ui/Modal.jsx';
+import Select from '@/components/ui/Select.jsx';
 import Switch from '@/components/ui/Switch.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage, getFieldErrors } from '@/utils/errors.js';
 
-const EMPTY = { id: null, name: '', code: '', aliases: '', isActive: true };
+const EMPTY = { id: null, name: '', code: '', aliases: '', isActive: true, schoolId: '' };
 
 /**
  * Academic departments used by the student form and by import resolution.
  * Aliases ("CS", "Comp Sci") let spreadsheets use local spellings; a
- * department already used by students cannot be renamed.
+ * department already used by students cannot be renamed. Every department
+ * belongs to a school, which decides its Dean and AD.
  */
-export default function AcademicDepartmentsDialog({ open, onClose }) {
+export default function AcademicDepartmentsDialog({ open, onClose, startAdding = false }) {
   const toast = useToast();
   const { data, loading, reload } = useAsync((signal) => adminApi.academicDepartments.list({ signal }), []);
-  const [form, setForm] = useState(null);
+  const schools = useAsync((signal) => adminApi.academic.options({ signal }).then((o) => o.schools), []);
+  const schoolName = (id) => schools.data?.find((x) => x.id === id)?.name;
+  const [form, setForm] = useState(startAdding ? EMPTY : null);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -31,7 +35,12 @@ export default function AcademicDepartmentsDialog({ open, onClose }) {
     event.preventDefault();
     setSaving(true);
     setError('');
-    const body = { name: form.name.trim(), code: form.code.trim() || null, aliases: form.aliases.split(',').map((a) => a.trim()).filter(Boolean), isActive: form.isActive };
+    const body = { name: form.name.trim(), code: form.code.trim() || null, aliases: form.aliases.split(',').map((a) => a.trim()).filter(Boolean), isActive: form.isActive, schoolId: form.schoolId ? Number(form.schoolId) : null };
+    if (!body.schoolId) {
+      setErrors({ schoolId: 'Choose a school' });
+      setSaving(false);
+      return;
+    }
     try {
       if (form.id) await adminApi.academicDepartments.update(form.id, body);
       else await adminApi.academicDepartments.create(body);
@@ -53,6 +62,10 @@ export default function AcademicDepartmentsDialog({ open, onClose }) {
         <form onSubmit={save} className="space-y-4" noValidate>
           {error && <Alert tone="error">{error}</Alert>}
           <FormField label="Name" htmlFor="ad-name" required error={errors.name}><Input id="ad-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></FormField>
+          <FormField label="School" htmlFor="ad-school" required error={errors.schoolId} hint="Add schools under Academic Structure → Schools.">
+            <Select id="ad-school" value={form.schoolId} onChange={(e) => setForm({ ...form, schoolId: e.target.value })} placeholder="Choose a school"
+              options={(schools.data ?? []).map((x) => ({ value: String(x.id), label: x.code ? `${x.name} (${x.code})` : x.name }))} />
+          </FormField>
           <FormField label="Code" htmlFor="ad-code" error={errors.code}><Input id="ad-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="uppercase" /></FormField>
           <FormField label="Aliases" htmlFor="ad-aliases" hint="Comma-separated spellings used in spreadsheets" error={errors.aliases}>
             <Input id="ad-aliases" value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
@@ -72,11 +85,11 @@ export default function AcademicDepartmentsDialog({ open, onClose }) {
                 <li key={d.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-slate-900">{d.name} {d.code && <span className="font-mono text-xs text-slate-500">({d.code})</span>}</p>
-                    {d.aliases?.length > 0 && <p className="truncate text-xs text-slate-500">Also: {d.aliases.join(', ')}</p>}
+                    <p className="truncate text-xs text-slate-500">{schoolName(d.schoolId) ?? 'No school yet'}{d.aliases?.length > 0 && ` · Also: ${d.aliases.join(', ')}`}</p>
                   </div>
                   {!d.isActive && <Badge tone="gray">Inactive</Badge>}
                   <Button size="icon-sm" variant="ghost" aria-label={`Edit ${d.name}`}
-                    onClick={() => { setErrors({}); setError(''); setForm({ id: d.id, name: d.name, code: d.code ?? '', aliases: (d.aliases ?? []).join(', '), isActive: d.isActive }); }}>
+                    onClick={() => { setErrors({}); setError(''); setForm({ id: d.id, name: d.name, code: d.code ?? '', aliases: (d.aliases ?? []).join(', '), isActive: d.isActive, schoolId: d.schoolId ? String(d.schoolId) : '' }); }}>
                     <Pencil className="size-4" />
                   </Button>
                 </li>

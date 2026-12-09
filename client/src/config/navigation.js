@@ -1,10 +1,11 @@
 import {
+  ArrowUpCircle,
   Award,
+  Layers,
   CalendarDays,
   Siren,
   BadgeCheck,
   BarChart3,
-  BellRing,
   CircleX,
   Clock,
   FileCheck2,
@@ -26,8 +27,10 @@ import {
   Bell,
   CalendarRange,
   KeyRound,
+  LifeBuoy,
   Mails,
   Network,
+  School,
   UserMinus,
   UsersRound,
   Building2,
@@ -51,6 +54,13 @@ import {
   UserRound,
 } from 'lucide-react';
 
+/** Modules a sidebar can fold into dropdowns, in this order: help desk (complaints) first, then outpass. */
+export const NAV_GROUPS = [
+  { key: 'helpdesk', label: 'Help Desk', hint: 'Complaints & maintenance', icon: LifeBuoy },
+  { key: 'outpass', label: 'Outpass', hint: 'Applications & approvals', icon: Ticket },
+  { key: 'academic', label: 'Academic Management', hint: 'Schools, programmes, classes', icon: GraduationCap },
+];
+
 /**
  * Sidebar navigation per portal (matches the brief's sidebar for each role).
  * @type {Record<string, Array<{ title?: string, items: Array<{ label: string, to: string, icon: any, end?: boolean }> }>>}
@@ -59,6 +69,7 @@ import {
 function reportsNav(home, { admin = false, students = false } = {}) {
   const base = `${home}/analytics`;
   return {
+    group: 'helpdesk',
     title: 'Reports & Analytics',
     items: [
       { label: 'Analytics Dashboard', to: base, icon: BarChart3, end: true },
@@ -77,14 +88,10 @@ function reportsNav(home, { admin = false, students = false } = {}) {
 /** Sidebar for the scoped console roles (warden, estate manager, supervisor). */
 function consoleNav(home, extra = [], { complaintsLabel = 'Complaints' } = {}) {
   return [
-    {
-      items: [
-        { label: 'Dashboard', to: home, icon: LayoutDashboard, end: true },
-        { label: complaintsLabel, to: `${home}/complaints`, icon: ClipboardList },
-      ],
-    },
-    ...extra,
+    { items: [{ label: 'Dashboard', to: home, icon: LayoutDashboard, end: true }] },
+    { group: 'helpdesk', title: 'Complaints', items: [{ label: complaintsLabel, to: `${home}/complaints`, icon: ClipboardList }] },
     reportsNav(home, { students: home === '/warden' }),
+    ...extra,
     {
       title: 'Account',
       items: [
@@ -133,6 +140,7 @@ export const NAVIGATION = {
   student: [
     { items: [{ label: 'Dashboard', to: '/student', icon: LayoutDashboard, end: true }] },
     {
+      group: 'helpdesk',
       title: 'Complaints',
       items: [
         { label: 'Raise Complaint', to: '/student/complaints/new', icon: ClipboardPlus, end: true },
@@ -142,6 +150,7 @@ export const NAVIGATION = {
       ],
     },
     {
+      group: 'outpass',
       title: 'Outpass',
       items: [
         { label: 'Outpass Dashboard', to: '/student/outpass', icon: Ticket, end: true },
@@ -163,15 +172,19 @@ export const NAVIGATION = {
     },
   ],
   admin: [
+    { items: [{ label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true }] },
     {
+      group: 'helpdesk',
+      title: 'Complaints',
       items: [
-        { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
         { label: 'Complaints', to: '/admin/complaints', icon: ClipboardList },
         { label: 'Reports', to: '/admin/reports', icon: ChartColumn },
         { label: 'Monthly Reports', to: '/admin/monthly-reports', icon: CalendarRange },
       ],
     },
+    reportsNav('/admin', { admin: true, students: true }),
     {
+      group: 'outpass',
       title: 'Outpass Management',
       items: [
         { label: 'Outpass Dashboard', to: '/admin/outpass', icon: Ticket, end: true },
@@ -185,7 +198,6 @@ export const NAVIGATION = {
         { label: 'Approved Outpasses', to: '/admin/outpasses/approved', icon: CircleCheckBig },
         { label: 'Rejected Applications', to: '/admin/outpasses/rejected', icon: CircleX },
         { label: 'Generated Outpasses', to: '/admin/outpasses/generated', icon: FileCheck2 },
-        { label: 'Warden Notifications', to: '/admin/outpasses/warden-notifications', icon: BellRing },
         { label: 'Outpass Policies', to: '/admin/outpass-policies', icon: ShieldCheck },
         { label: 'University Calendar', to: '/admin/university-calendar', icon: CalendarDays },
         { label: 'Outpass Reports', to: '/admin/outpass-reports', icon: ChartColumn },
@@ -193,6 +205,7 @@ export const NAVIGATION = {
       ],
     },
     {
+      group: 'outpass',
       title: 'Faculty Management',
       items: [
         { label: 'Mentors', to: '/admin/faculty/mentors', icon: UserRound },
@@ -203,7 +216,22 @@ export const NAVIGATION = {
         { label: 'Faculty Assignments', to: '/admin/outpass-assignments', icon: UserCog },
       ],
     },
-    reportsNav('/admin', { admin: true, students: true }),
+    {
+      group: 'academic',
+      title: 'Academic Management',
+      items: [
+        { label: 'Academic Dashboard', to: '/admin/academic', icon: LayoutDashboard, end: true },
+        { label: 'Schools', to: '/admin/academic/schools', icon: School },
+        { label: 'Degree Programmes', to: '/admin/academic/programmes', icon: GraduationCap },
+        { label: 'Departments', to: '/admin/academic/departments', icon: Network },
+        { label: 'Batches', to: '/admin/academic/batches', icon: Layers },
+        { label: 'Academic Sessions', to: '/admin/academic/academic-years', icon: CalendarRange },
+        { label: 'Classes (Sections)', to: '/admin/academic/classes', icon: UsersRound },
+        { label: 'Staff Allocation', to: '/admin/academic/staff', icon: UserCog },
+        { label: 'Student Allocation', to: '/admin/academic/students', icon: Users },
+        { label: 'Promotion', to: '/admin/academic/promotion', icon: ArrowUpCircle },
+      ],
+    },
     {
       title: 'People',
       items: [
@@ -243,6 +271,7 @@ export const NAVIGATION = {
   ],
   warden: consoleNav('/warden', [
     {
+      group: 'outpass',
       title: 'Warden Portal',
       items: [
         { label: 'Warden Dashboard', to: '/warden/outpass', icon: Ticket, end: true },

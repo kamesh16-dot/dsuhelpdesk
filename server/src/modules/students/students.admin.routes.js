@@ -37,6 +37,12 @@ const studentBody = {
   expectedGraduationDate: text(20),
   bedNumber: text(10),
   roomId: z.coerce.number().int().positive().nullable().optional(),
+  rollNumber: text(30),
+  departmentId: z.coerce.number().int().positive().nullable().optional(),
+  programmeId: z.coerce.number().int().positive().nullable().optional(),
+  batchId: z.coerce.number().int().positive().nullable().optional(),
+  classId: z.coerce.number().int().positive().nullable().optional(),
+  academicYearId: z.coerce.number().int().positive().nullable().optional(),
 };
 const createSchema = z.object({ ...studentBody, accountStatus: z.enum(['active', 'inactive']).optional() }).strict();
 const rosterUpdateSchema = z.object(studentBody).strict();
@@ -54,6 +60,7 @@ const departmentSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9&-]{1,20}$/, 'Use letters, digits, & or -').nullable().optional(),
   aliases: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   isActive: z.boolean().optional(),
+  schoolId: z.coerce.number().int().positive().nullable().optional(),
 });
 
 router.get('/students/summary', async (req, res) => sendSuccess(res, await directory.directorySummary(req.scope)));

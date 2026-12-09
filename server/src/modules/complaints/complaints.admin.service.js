@@ -49,7 +49,7 @@ export async function getComplaintLookups(scope = { all: true }) {
     ),
     pool.query(
       `SELECT u.id, u.full_name, ms.staff_code, ms.availability, ms.category_id, sc.name AS category_name,
-              ms.hostel_id, h.name AS hostel_name, ms.department_id, d.name AS department_name, ms.specialization,
+              ms.hostel_id, h.name AS hostel_name, ms.block_id, ms.department_id, d.name AS department_name, ms.specialization,
               (SELECT count(*) FROM complaint_assignments a JOIN complaints c ON c.id = a.complaint_id
                 WHERE a.staff_id = u.id AND a.ended_at IS NULL
                   AND c.status IN ('assigned', 'accepted', 'in_progress')) AS open_assignments
@@ -98,6 +98,7 @@ export async function getComplaintLookups(scope = { all: true }) {
       specialization: row.specialization,
       category: row.category_id ? { id: row.category_id, name: row.category_name } : null,
       hostel: row.hostel_id ? { id: row.hostel_id, name: row.hostel_name } : null,
+      blockId: row.block_id ?? null,
       department: row.department_id ? { id: row.department_id, name: row.department_name } : null,
       openAssignments: row.open_assignments,
     })),

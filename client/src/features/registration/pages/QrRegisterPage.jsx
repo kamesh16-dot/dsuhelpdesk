@@ -35,7 +35,7 @@ export default function QrRegisterPage() {
   if (status === 'loading' || qr.loading) return <PageLoader label="Reading your room's QR code…" />;
   if (qr.error) return <InvalidQr error={qr.error} onRetry={qr.reload} />;
 
-  const { room, departments } = qr.data;
+  const { room, departments, departmentSchools } = qr.data;
 
   if (status === 'authenticated') return <SignedInNotice user={user} room={room} placement={{ qrToken: token }} />;
 
@@ -80,6 +80,7 @@ export default function QrRegisterPage() {
       placement={{ qrToken: token }}
       room={room}
       departments={departments}
+        departmentSchools={departmentSchools}
       values={values}
       onValuesChange={setValues}
       onStarted={(started) => {

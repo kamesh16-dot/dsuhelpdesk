@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Ban, BellRing, CircleCheckBig, CircleX, Clock, FileCheck2, Hourglass, TicketCheck, TimerOff, Undo2 } from 'lucide-react';
+import { Ban, CircleCheckBig, CircleX, Clock, FileCheck2, Hourglass, TicketCheck, TimerOff, Undo2 } from 'lucide-react';
 import StatCard from '@/components/dashboard/StatCard.jsx';
 import Alert from '@/components/ui/Alert.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -24,12 +24,11 @@ const CARDS = [
   ['Final approved', 'approved', CircleCheckBig, 'green', `${LIST}/approved`],
   ['Rejected', 'rejected', CircleX, 'red', `${LIST}/rejected`],
   ['Outpasses generated', 'generated', FileCheck2, 'teal', LIST, { documentStatus: 'GENERATED' }],
-  ['Warden informed (before warden approval)', 'wardenNotified', BellRing, 'blue', LIST, { wardenStatus: 'ANY' }],
   ['Cancelled', 'cancelled', Ban, 'gray', LIST, { status: 'CANCELLED' }],
   ['Expired', 'expired', TimerOff, 'gray', LIST, { status: 'EXPIRED' }],
   ['Revoked', 'revoked', Undo2, 'red', LIST, { status: 'REVOKED' }],
 ];
-const CHARTS = ['departments', 'schools', 'hostels', 'types', 'monthly', 'statuses', 'stages', 'approvers', 'notices', 'documents'];
+const CHARTS = ['departments', 'schools', 'hostels', 'types', 'monthly', 'statuses', 'stages', 'approvers', 'documents'];
 
 /** University-wide figures, problems that need the administrator, and charts, all for the same filters. */
 export default function OutpassAdminDashboard() {
@@ -44,7 +43,7 @@ export default function OutpassAdminDashboard() {
   return (
     <>
       <PageHeader title="Outpass Dashboard" description="Student, Mentor, HOD, Dean, then the Warden is informed. Administrators configure and monitor; they do not approve." />
-      <OutpassFilters state={state} listOnly={false} />
+      <OutpassFilters state={state} />
       <div className="space-y-6">
         {incompleteStudents > 0 && (
           <Alert tone="warning" title={`${incompleteStudents} student(s) can't apply yet`} action={<Button size="sm" variant="secondary" to="/admin/outpass-students">Show students</Button>}>

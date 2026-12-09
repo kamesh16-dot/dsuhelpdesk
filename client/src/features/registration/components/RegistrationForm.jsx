@@ -37,10 +37,16 @@ function validate(values) {
  * `placement` is `{ qrToken }` for a room code, or `{ hostelQrToken, blockCode, roomNumber }`
  * for the hostel code plus the room the student chose (`onChangeRoom` goes back to the picker).
  */
-export default function RegistrationForm({ placement, room, departments, values, onValuesChange, onStarted, onChangeRoom, stepLabel = 'Step 1 of 2' }) {
+export default function RegistrationForm({ placement, room, departments, departmentSchools = [], values, onValuesChange, onStarted, onChangeRoom, stepLabel = 'Step 1 of 2' }) {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // Choosing a school narrows the departments; only the department is sent (it identifies the roster entry).
+  const [school, setSchool] = useState('');
+  const schoolOf = (name) => departmentSchools.find((d) => d.name === name)?.school ?? '';
+  const schools = [...new Set(departmentSchools.map((d) => d.school).filter(Boolean))];
+  const shownSchool = school || schoolOf(values.department);
+  const shownDepartments = shownSchool ? departments.filter((d) => schoolOf(d) === shownSchool || d === values.department) : departments;
 
   const update = (field) => (event) => {
     onValuesChange({ ...values, [field]: event.target.value });
@@ -174,11 +180,26 @@ export default function RegistrationForm({ placement, room, departments, values,
             />
           </FormField>
 
+          {schools.length > 0 && (
+            <FormField label="School" htmlFor="school" hint="Narrows the departments to choose from.">
+              <Select
+                id="school"
+                placeholder="All schools"
+                options={schools.map((name) => ({ value: name, label: name }))}
+                value={shownSchool}
+                onChange={(event) => {
+                  setSchool(event.target.value);
+                  if (event.target.value && values.department && schoolOf(values.department) !== event.target.value) onValuesChange({ ...values, department: '' });
+                }}
+              />
+            </FormField>
+          )}
+
           <FormField label="Department" htmlFor="department" error={errors.department} required>
             <Select
               id="department"
               placeholder="Select department"
-              options={departments.map((department) => ({ value: department, label: department }))}
+              options={shownDepartments.map((department) => ({ value: department, label: department }))}
               value={values.department}
               onChange={update('department')}
               error={errors.department}

@@ -18,6 +18,8 @@ export function filterSql(query, add) {
   if (query.status?.length) where.push(`o.status::text = ANY(${add(query.status)}::text[])`);
   if (query.academicYear) where.push(`(o.snapshot->>'academicYear')::int = ${add(query.academicYear)}`);
   if (query.section) where.push(`o.snapshot->>'section' = ${add(query.section)}`);
+  // Programme, batch and class as they were when the student applied (taken from the submission snapshot).
+  for (const key of ['programmeId', 'batchId', 'classId']) if (query[key]) where.push(`(o.snapshot->>'${key}')::int = ${add(query[key])}`);
   if (query.room) where.push(`o.snapshot->>'roomNumber' ILIKE ${add(likePattern(query.room))}`);
   if (query.from) where.push(`o.submitted_at >= ${dayStartSql(add(query.from))}`);
   if (query.to) where.push(`o.submitted_at < ${dayEndSql(add(query.to))}`);
@@ -83,7 +85,7 @@ export function toDto(row, viewer) {
     student: {
       id: row.student_id, name: s.studentName ?? null, registerNumber: s.registerNumber ?? null, email: s.email ?? null, mobile: s.mobile ?? null,
       department: s.department ?? null, school: s.schoolName ?? null, academicYear: s.academicYear ?? null, section: s.section ?? null,
-      hostel: s.hostelName ?? null, block: s.blockName ?? null, room: s.roomNumber ?? null,
+      hostel: s.hostelName ?? null, block: s.blockName ?? null, floor: s.floorLabel ?? null, room: s.roomNumber ?? null,
     },
     warden: s.wardenName ?? null,
     reason: row.reason,

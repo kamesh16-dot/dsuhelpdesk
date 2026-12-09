@@ -33,7 +33,7 @@ export const applicationSchema = z.object({
 const filters = {
   status: csvEnum(OUTPASS_STATUSES),
   typeId: optionalId, departmentId: optionalId, schoolId: optionalId, hostelId: optionalId, roomId: optionalId, studentId: optionalId,
-  mentorId: optionalId, hodId: optionalId, deanId: optionalId, wardenId: optionalId,
+  mentorId: optionalId, hodId: optionalId, deanId: optionalId, wardenId: optionalId, programmeId: optionalId, batchId: optionalId, classId: optionalId,
   academicYear: year.optional(),
   section: section.optional(),
   room: z.string().trim().max(20).optional(),
@@ -52,6 +52,7 @@ export const listSchema = z.object({
 });
 export const studentsSchema = z.object({
   ...paginationSchema, search: filters.search, departmentId: optionalId, schoolId: optionalId, hostelId: optionalId, academicYear: filters.academicYear, section: filters.section, incomplete: flag.optional(),
+  mentorId: optionalId, programmeId: optionalId, batchId: optionalId, classId: optionalId,
 });
 export const reportParams = z.object({ type: z.enum(Object.keys(REPORTS)) });
 export const reportSchema = z.object({ ...filters, format: z.enum(['pdf', 'xlsx', 'csv']).optional() });

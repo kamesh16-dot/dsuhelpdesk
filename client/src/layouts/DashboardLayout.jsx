@@ -14,6 +14,23 @@ export default function DashboardLayout({ role }) {
   const toast = useToast();
   const navigate = useNavigate();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Desktop only: the sidebar can shrink to icons; the choice is remembered on this device.
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('sidebar-collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = () =>
+    setCollapsed((current) => {
+      try {
+        localStorage.setItem('sidebar-collapsed', current ? '0' : '1');
+      } catch {
+        // Not remembered in private mode.
+      }
+      return !current;
+    });
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -55,8 +72,8 @@ export default function DashboardLayout({ role }) {
   return (
     <div className="min-h-dvh bg-slate-50">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-slate-200 lg:block">
-        <SidebarContent role={role} user={user} onLogout={requestLogout} />
+      <aside className={`fixed inset-y-0 left-0 z-40 hidden border-r border-slate-200 transition-[width] duration-200 lg:block ${collapsed ? 'w-[72px]' : 'w-64'}`}>
+        <SidebarContent role={role} user={user} onLogout={requestLogout} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
       </aside>
 
       {/* Mobile drawer */}
@@ -77,7 +94,7 @@ export default function DashboardLayout({ role }) {
         </div>
       )}
 
-      <div className="lg:pl-64">
+      <div className={`transition-[padding] duration-200 ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
         <Topbar role={role} user={user} onOpenMenu={() => setMobileNavOpen(true)} onLogout={requestLogout} />
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <Suspense fallback={<PageLoader />}>

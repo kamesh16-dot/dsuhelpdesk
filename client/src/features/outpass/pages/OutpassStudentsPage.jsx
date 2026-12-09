@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { GraduationCap } from 'lucide-react';
+import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card } from '@/components/ui/Card.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
@@ -23,7 +24,9 @@ export default function OutpassStudentsPage({ title, description, incomplete = f
   useDocumentTitle(title);
   const { api, role, base } = useOutpassPortal();
   const navigate = useNavigate();
-  const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(['search', 'departmentId', 'academicYear', 'section']);
+  const { filters, page, update, setPage, clear, activeCount, queryKey } = useFilters(['search', 'departmentId', 'academicYear', 'section', 'mentorId', 'programmeId', 'classId']);
+  const academic = useAsync((signal) => api.academicOptions({ signal }), [api]);
+  const pick = (items = [], key = 'departmentId') => items.filter((x) => !filters.departmentId || String(x[key]) === filters.departmentId).map((x) => ({ value: String(x.id), label: x.name }));
   const { data, loading, error, reload } = useAsync((signal) => api.students({ ...filters, incomplete: incomplete || undefined, page, pageSize: DEFAULT_PAGE_SIZE }, { signal }), [api, queryKey, incomplete]);
   const people = ['admin', 'dean', 'hod'].includes(role);
   const history = (row) => withQuery(`${base}/outpasses`, { studentId: row.id });
@@ -31,7 +34,7 @@ export default function OutpassStudentsPage({ title, description, incomplete = f
   const columns = [
     { key: 'name', header: 'Student', primary: true, render: (row) => <StudentCell student={row} /> },
     { key: 'department', header: 'Department', render: (row) => <TwoLines top={row.department} bottom={[row.academicYear && formatAcademicYear(row.academicYear), row.section && `Section ${row.section}`].filter(Boolean).join(' · ')} /> },
-    { key: 'hostel', header: 'Hostel & room', render: (row) => <TwoLines top={row.hostel} bottom={row.room && `Room ${row.room}`} /> },
+    { key: 'hostel', header: 'Hostel · floor · room', render: (row) => (row.room ? <TwoLines top={row.hostel} bottom={[row.floor, `Room ${row.room}`].filter(Boolean).join(' · ')} /> : <Badge tone="amber">No room — can’t apply</Badge>) },
     ...(people ? [{ key: 'mentor', header: 'Mentor', render: (row) => row.mentor ?? missing }] : []),
     ...(role === 'admin'
       ? ['hod', 'dean', 'warden'].map((key) => ({ key, header: { hod: 'HOD', dean: 'Dean', warden: 'Warden' }[key], render: (row) => row[key] ?? missing }))
@@ -48,6 +51,8 @@ export default function OutpassStudentsPage({ title, description, incomplete = f
       <PageHeader title={title} description={description} />
       <FilterBar className="mb-4" onClear={clear} activeCount={activeCount}>
         <SearchBar className="lg:w-72" value={filters.search} onSearch={(search) => update({ search })} placeholder="Name, roll number, room…" />
+        <FilterSelect label="Programme" value={filters.programmeId} onChange={(programmeId) => update({ programmeId })} options={pick(academic.data?.programmes)} />
+        <FilterSelect label="Class" allLabel="All classes" value={filters.classId} onChange={(classId) => update({ classId })} options={pick(academic.data?.classes)} />
         <FilterSelect label="Year" value={filters.academicYear} onChange={(academicYear) => update({ academicYear })} options={YEARS} />
         <div className="lg:w-36">
           <Input key={filters.section} aria-label="Section" placeholder="Section" maxLength={10} defaultValue={filters.section}

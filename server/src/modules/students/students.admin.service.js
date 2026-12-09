@@ -15,8 +15,12 @@ const STUDENT_SELECT = `
          sr.import_session_id,
          r.id AS room_id, r.room_number, b.id AS block_id, b.name AS block_name, h.id AS hostel_id, h.name AS hostel_name,
          h.code AS hostel_code, ra.assigned_at,
-         (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count
+         (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count,
+         s.roll_number, s.batch_id, s.academic_year_id, s.programme_id, v.programme_name, s.class_id, v.class_name, v.department_id, v.school_name,
+         v.mentor_id, mu.full_name AS mentor_name, v.hod_id, hu.full_name AS hod_name, v.ad_id, au.full_name AS ad_name, v.dean_id, du.full_name AS dean_name
     FROM students s
+    LEFT JOIN student_outpass_authorities v ON v.student_id = s.user_id
+    LEFT JOIN users mu ON mu.id = v.mentor_id LEFT JOIN users hu ON hu.id = v.hod_id LEFT JOIN users au ON au.id = v.ad_id LEFT JOIN users du ON du.id = v.dean_id
     JOIN users u ON u.id = s.user_id
     LEFT JOIN student_registry sr ON sr.id = s.registry_id OR (s.registry_id IS NULL AND sr.register_number = s.register_number)
     LEFT JOIN room_assignments ra ON ra.student_id = s.user_id AND ra.vacated_at IS NULL
@@ -49,6 +53,15 @@ function toStudentDto(row) {
     alternateMobile: row.alternate_mobile,
     batch: row.batch,
     section: row.section,
+    rollNumber: row.roll_number,
+    departmentId: row.department_id,
+    school: row.school_name ? { name: row.school_name } : null,
+    programme: row.programme_id ? { id: row.programme_id, name: row.programme_name } : null,
+    class: row.class_id ? { id: row.class_id, name: row.class_name } : null,
+    batchId: row.batch_id,
+    academicYearId: row.academic_year_id,
+    // Resolved from the academic hierarchy; students never choose their approvers.
+    authorities: Object.fromEntries(['mentor', 'hod', 'ad', 'dean'].map((k) => [k, row[`${k}_id`] ? { id: row[`${k}_id`], name: row[`${k}_name`] } : null])),
     admissionDate: row.admission_date,
     bedNumber: row.bed_number,
     registryId: row.registry_id,

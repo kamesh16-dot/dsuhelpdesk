@@ -80,10 +80,10 @@ export async function listStudents(viewer, query) {
   const { params, add } = collector();
   const scope = viewer.scope ? studentScopeSql(viewer.scope, add, { hostel: 'v.hostel_id', block: 'v.block_id' }) : null;
   const where = ['v.user_active', studentBase(viewer, add, scope)];
-  for (const [key, column] of Object.entries({ departmentId: 'v.department_id', schoolId: 'v.school_id', academicYear: 'v.academic_year', section: 'v.section', hostelId: 'v.hostel_id' })) {
+  for (const [key, column] of Object.entries({ departmentId: 'v.department_id', schoolId: 'v.school_id', academicYear: 'v.academic_year', section: 'v.section', hostelId: 'v.hostel_id', mentorId: 'v.mentor_id', programmeId: 'v.programme_id', batchId: 'v.batch_id', classId: 'v.class_id' })) {
     if (query[key]) where.push(`${column} = ${add(query[key])}`);
   }
-  if (query.incomplete) where.push('num_nulls(v.department_id, v.room_id, v.mentor_id, v.hod_id, v.dean_id, v.warden_id) > 0');
+  if (query.incomplete) where.push('num_nulls(v.department_id, v.room_id, v.mentor_id, v.hod_id, v.ad_id, v.dean_id, v.warden_id) > 0');
   if (query.search) {
     const p = add(likePattern(query.search));
     where.push(`(v.full_name ILIKE ${p} OR v.register_number ILIKE ${p} OR v.room_number ILIKE ${p})`);
@@ -91,10 +91,11 @@ export async function listStudents(viewer, query) {
   // Wardens only learn about applications that reached their stage.
   const visible = viewer.role === ROLES.WARDEN ? WARDEN_VISIBLE_SQL : "o.status <> 'DRAFT'";
   const { rows } = await pool.query(
-    `SELECT v.*, m.full_name AS mentor_name, hd.full_name AS hod_name, dn.full_name AS dean_name, w.full_name AS warden_name, x.applications, x.approved, x.last_exit,
-            count(*) OVER () AS total_count
+    `SELECT v.*, m.full_name AS mentor_name, hd.full_name AS hod_name, dn.full_name AS dean_name, w.full_name AS warden_name, au.full_name AS ad_name, x.applications, x.approved, x.last_exit,
+            COALESCE(NULLIF(btrim(fl.label), ''), 'Floor ' || fl.floor_number) AS floor_label, count(*) OVER () AS total_count
        FROM student_outpass_authorities v
-       LEFT JOIN users m ON m.id = v.mentor_id LEFT JOIN users hd ON hd.id = v.hod_id LEFT JOIN users dn ON dn.id = v.dean_id LEFT JOIN users w ON w.id = v.warden_id
+       LEFT JOIN rooms rm ON rm.id = v.room_id LEFT JOIN floors fl ON fl.id = rm.floor_id
+       LEFT JOIN users m ON m.id = v.mentor_id LEFT JOIN users hd ON hd.id = v.hod_id LEFT JOIN users dn ON dn.id = v.dean_id LEFT JOIN users w ON w.id = v.warden_id LEFT JOIN users au ON au.id = v.ad_id
        LEFT JOIN LATERAL (SELECT count(*) AS applications, count(*) FILTER (WHERE o.final_approved_at IS NOT NULL) AS approved,
                                  max(o.requested_exit_at) FILTER (WHERE o.final_approved_at IS NOT NULL) AS last_exit
                             FROM outpass_requests o WHERE o.student_id = v.student_id AND ${visible}) x ON TRUE
@@ -104,8 +105,9 @@ export async function listStudents(viewer, query) {
   return {
     items: rows.map((r) => ({
       id: r.student_id, name: r.full_name, registerNumber: r.register_number, email: r.email, mobile: r.mobile, department: r.department, school: r.school_name,
-      academicYear: r.academic_year, section: r.section, hostel: r.hostel_name, block: r.block_name, room: r.room_number,
-      mentor: r.mentor_name, mentorSource: r.mentor_source, hod: r.hod_name, dean: r.dean_name, warden: r.warden_name,
+      academicYear: r.academic_year, section: r.section, hostel: r.hostel_name, block: r.block_name, floor: r.floor_label, room: r.room_number,
+      mentor: r.mentor_name, mentorSource: r.mentor_source, hod: r.hod_name, ad: r.ad_name, dean: r.dean_name, warden: r.warden_name,
+      rollNumber: r.roll_number, programme: r.programme_name, batch: r.batch, className: r.class_name,
       applications: r.applications, approvedOutpasses: r.approved, lastAuthorizedExit: r.last_exit,
     })),
     meta: pageMeta(page, rows[0]?.total_count ?? 0),
@@ -189,14 +191,17 @@ export async function filterOptions(viewer) {
   const pick = (id, name) => `(SELECT COALESCE(json_agg(DISTINCT jsonb_build_object('id', ${id}, 'name', ${name})), '[]') FROM seen WHERE ${id} IS NOT NULL)`;
   const { rows: [row] } = await pool.query(
     `WITH seen AS (SELECT o.*, t.name AS type_name, o.snapshot->>'department' AS d, o.snapshot->>'schoolName' AS sc, o.snapshot->>'hostelName' AS h, o.snapshot->>'section' AS sec,
-                          o.snapshot->>'mentorName' AS mn, o.snapshot->>'hodName' AS hn, o.snapshot->>'deanName' AS dn, o.snapshot->>'wardenName' AS wn FROM ${from} ${where})
+                          o.snapshot->>'mentorName' AS mn, o.snapshot->>'hodName' AS hn, o.snapshot->>'deanName' AS dn, o.snapshot->>'wardenName' AS wn,
+                          o.snapshot->>'adName' AS an, (o.snapshot->>'programmeId')::int AS pid, o.snapshot->>'programmeName' AS pn, (o.snapshot->>'batchId')::int AS bid, o.snapshot->>'batch' AS bn,
+                          (o.snapshot->>'classId')::int AS cid, o.snapshot->>'className' AS cn FROM ${from} ${where})
      SELECT ${pick('department_id', 'd')} AS departments, ${pick('school_id', 'sc')} AS schools, ${pick('hostel_id', 'h')} AS hostels, ${pick('mentor_id', 'mn')} AS mentors,
-            ${pick('hod_id', 'hn')} AS hods, ${pick('dean_id', 'dn')} AS deans, ${pick('warden_id', 'wn')} AS wardens,
+            ${pick('hod_id', 'hn')} AS hods, ${pick('dean_id', 'dn')} AS deans, ${pick('warden_id', 'wn')} AS wardens, ${pick('ad_id', 'an')} AS ads,
+            ${pick('pid', 'pn')} AS programmes, ${pick('bid', 'bn')} AS batches, ${pick('cid', 'cn')} AS classes,
             (SELECT COALESCE(json_agg(DISTINCT sec), '[]') FROM seen WHERE sec IS NOT NULL) AS sections,
             (SELECT COALESCE(json_agg(json_build_object('id', id, 'name', name) ORDER BY display_order), '[]') FROM outpass_types) AS types`,
     params,
   );
   // A renamed department or person appears once, under one of its names.
   const unique = (items) => [...new Map(items.map((item) => [item.id, item])).values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  return { ...Object.fromEntries(['departments', 'schools', 'hostels', 'mentors', 'hods', 'deans', 'wardens'].map((key) => [key, unique(row[key])])), types: row.types, sections: row.sections.sort() };
+  return { ...Object.fromEntries(['departments', 'schools', 'hostels', 'mentors', 'hods', 'ads', 'deans', 'wardens', 'programmes', 'batches', 'classes'].map((key) => [key, unique(row[key])])), types: row.types, sections: row.sections.sort() };
 }

@@ -81,8 +81,12 @@ export default function RosterStudentPage() {
           <CardHeader title="Details" icon={QrCode} />
           <CardBody>
             <DescriptionList items={[
+              { label: 'Roll number', value: s.rollNumber },
+              { label: 'School', value: s.school?.name },
               { label: 'Department', value: s.department },
-              { label: 'Course', value: s.course },
+              { label: 'Programme', value: s.programme?.name ?? s.course },
+              { label: 'Class', value: s.class?.name },
+              { label: 'Mentor', value: s.mentor?.name ?? 'Not assigned' },
               { label: 'Academic year', value: formatAcademicYear(s.academicYear) },
               { label: 'Section', value: s.section },
               { label: 'Batch', value: s.batch },

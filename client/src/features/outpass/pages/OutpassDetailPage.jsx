@@ -129,7 +129,7 @@ export default function OutpassDetailPage() {
                 { label: 'Department', value: student.department },
                 { label: 'Year & section', value: [formatAcademicYear(student.academicYear), student.section && `Section ${student.section}`].filter(Boolean).join(' · ') || null },
                 { label: 'Hostel', value: student.hostel },
-                { label: 'Room', value: [student.block, student.room].filter(Boolean).join(' · ') || null },
+                { label: 'Block · floor · room', value: [student.block, student.floor, student.room && `Room ${student.room}`].filter(Boolean).join(' · ') || null },
                 { label: 'Email', value: student.email },
                 { label: 'Phone', value: student.mobile },
                 { label: 'Hostel Warden', value: outpass.warden },

@@ -77,6 +77,7 @@ describe('application', () => {
     const { profile, authorities, problems } = ids.options;
     assert.equal(profile.registerNumber, '22CSE1001');
     assert.equal(profile.room, '101');
+    assert.ok(profile.floor, 'hostel students see their floor too');
     assert.deepEqual(authorities, { mentor: 'Dr. N. Kavitha', hod: 'Dr. B. Ramesh', ad: 'Dr. K. Meenakshi', dean: 'Dr. V. Subramanian', warden: 'S. Lakshmi' });
     assert.deepEqual(problems, []);
   });
@@ -87,6 +88,8 @@ describe('application', () => {
     const o = res.body.data;
     assert.match(o.outpassNumber, /^DSU-OP-\d{4}-\d{6}$/);
     assert.equal(o.status, 'PENDING_MENTOR');
+    const floor = (await one("SELECT COALESCE(NULLIF(btrim(f.label), ''), 'Floor ' || f.floor_number) AS label FROM student_outpass_authorities v JOIN rooms r ON r.id = v.room_id JOIN floors f ON f.id = r.floor_id WHERE v.register_number = '22CSE1001'")).label;
+    assert.deepEqual([o.student.hostel && true, o.student.floor, o.student.room], [true, floor, '101'], 'the outpass keeps hostel, floor and room');
     assert.deepEqual(o.approvals.map((a) => [a.role, a.status]), [['MENTOR', 'PENDING'], ['HOD', 'WAITING'], ['AD', 'WAITING'], ['DEAN', 'WAITING'], ['WARDEN', 'WAITING']]);
     const queue = await api.get('mentor', '/api/mentor/outpasses/pending');
     assert.ok(queue.body.data.some((row) => row.id === o.id));
@@ -340,6 +343,8 @@ describe('missing assignments', () => {
 
   it('prefers a student-level mentor, then the section, then the year', async () => {
     const mentorNow = async () => (await api.get('student', '/api/outpasses/options')).body.data.authorities.mentor;
+    // A mentor based in IT may not take CSE students (011), so this mentor has no home department here.
+    await pool.query('UPDATE management_staff SET academic_department_id = NULL WHERE user_id = $1', [ids['MEN-IT']]);
     const made = await api.post('admin', '/api/admin/mentor-assignments', { facultyId: ids['MEN-IT'], registerNumber: '22cse1001' });
     assert.equal(made.status, 201, JSON.stringify(made.body));
     assert.equal(await mentorNow(), 'T. Arul');

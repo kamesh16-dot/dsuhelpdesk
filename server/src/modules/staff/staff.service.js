@@ -13,7 +13,6 @@ import * as usersRepository from '../users/users.repository.js';
 import * as staffRepository from './staff.repository.js';
 
 const UNIQUE = {
-  users_email_key: ['email', 'Another account already uses this email address'],
   maintenance_staff_staff_code_key: ['staffCode', 'This staff ID is already in use'],
 };
 

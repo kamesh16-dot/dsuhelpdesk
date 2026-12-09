@@ -26,6 +26,7 @@ const a = adminManagementRouter;
 a.use(attachScope);
 
 a.get('/users', query(v.listUsersSchema), controller.listUsers);
+a.get('/users/next-employee-code', query(v.nextEmployeeCodeSchema), controller.nextEmployeeCode);
 a.post('/users', body(v.createUserSchema), controller.createUser);
 a.get('/users/:id', byId, controller.showUser);
 a.patch('/users/:id', byId, body(v.updateUserSchema), controller.updateUser);

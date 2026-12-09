@@ -63,3 +63,44 @@ describe('Dialog focus', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open' }));
   });
 });
+
+vi.mock('@/hooks/useConsole.js', () => ({ useConsole: () => ({ api: { complaints: {} } }) }));
+
+describe('Hostel-scoped complaint dialogs', () => {
+  const complaint = {
+    id: 1,
+    ticketId: 'HHD-1',
+    category: { id: 1, name: 'Electrical' },
+    department: { id: 5, name: 'Electrical Maintenance' },
+    location: { hostel: { id: 2, name: 'Girls Hostel' }, block: { id: 3, name: 'A' } },
+  };
+
+  it('the assign dialog leaves out staff attached to another hostel', async () => {
+    const { default: AssignDialog } = await import('@/features/admin/components/AssignDialog.jsx');
+    const staff = [
+      { id: 10, fullName: 'Boys Electrician', availability: 'available', openAssignments: 0, department: { id: 5 }, hostel: { id: 1, name: 'Boys Hostel' } },
+      { id: 11, fullName: 'Girls Electrician', availability: 'available', openAssignments: 0, department: { id: 5 }, hostel: { id: 2, name: 'Girls Hostel' } },
+      { id: 12, fullName: 'Any Hostel Electrician', availability: 'available', openAssignments: 0, department: { id: 5 }, hostel: null },
+    ];
+    render(<AssignDialog open complaint={complaint} staff={staff} onClose={() => {}} onAssigned={() => {}} />);
+    expect(screen.queryByText('Boys Electrician')).toBeNull();
+    expect(screen.getByText('Girls Electrician')).toBeTruthy();
+    expect(screen.getByText('Any Hostel Electrician')).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Show all staff/ }));
+    expect(screen.queryByText('Boys Electrician')).toBeNull();
+  });
+
+  it('the forward dialog only offers supervisors covering the complaint’s hostel', async () => {
+    const { default: ForwardDialog } = await import('@/features/admin/components/ForwardDialog.jsx');
+    const supervisors = [
+      { id: 20, fullName: 'Boys Supervisor', departments: [], hostelScopes: [{ hostelId: 1, blockId: null }] },
+      { id: 21, fullName: 'Girls Supervisor', departments: [], hostelScopes: [{ hostelId: 2, blockId: null }] },
+      { id: 22, fullName: 'All Hostels Supervisor', departments: [], hostelScopes: [] },
+    ];
+    render(<ForwardDialog open complaint={complaint} departments={[]} supervisors={supervisors} onClose={() => {}} onForwarded={() => {}} />);
+    const options = Array.from(document.querySelectorAll('#forward-supervisor option')).map((o) => o.textContent);
+    expect(options.some((o) => o.includes('Boys Supervisor'))).toBe(false);
+    expect(options.some((o) => o.includes('Girls Supervisor'))).toBe(true);
+    expect(options.some((o) => o.includes('All Hostels Supervisor'))).toBe(true);
+  });
+});

@@ -6,7 +6,7 @@ import { DateInput, FilterBar, FilterSelect } from '@/components/ui/FilterBar.js
 import Input from '@/components/ui/Input.jsx';
 import SearchBar from '@/components/ui/SearchBar.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
-import { DOCUMENT_STATUS, NOTICE_STATUS, YEARS, statusOptions, toOptions, useOutpassPortal } from '../outpassMeta.js';
+import { DOCUMENT_STATUS, YEARS, statusOptions, toOptions, useOutpassPortal } from '../outpassMeta.js';
 
 const SELECTS = [
   { key: 'departmentId', label: 'Department', from: 'departments', roles: ['admin', 'dean', 'warden', 'mentor'] },
@@ -22,13 +22,13 @@ const SELECTS = [
  * Search, status, type and dates, with the rest behind "More filters".
  * `fixed` filters belong to the page and are not shown.
  */
-export default function OutpassFilters({ state, fixed = {}, placeholder = 'Outpass no., student, roll no., destination…', listOnly = true }) {
+export default function OutpassFilters({ state, fixed = {}, placeholder = 'Outpass no., student, roll no., destination…' }) {
   const { api, role } = useOutpassPortal();
   const { filters, update, clear, activeCount } = state;
   const student = role === 'student';
   const { data: options } = useAsync((signal) => (student ? outpassApi.options({ signal }) : api.filters({ signal })), [api]);
   const selects = student ? [] : SELECTS.filter((select) => select.roles.includes(role) && !(select.key in fixed));
-  const extraKeys = [...selects.map((select) => select.key), 'academicYear', 'section', 'room', 'documentStatus', 'wardenStatus'];
+  const extraKeys = [...selects.map((select) => select.key), 'academicYear', 'section', 'room', 'documentStatus'];
   const [more, setMore] = useState(() => extraKeys.some((key) => filters[key]));
   const set = (key) => (value) => update({ [key]: value });
   // A dashboard can link to several statuses at once.
@@ -62,10 +62,6 @@ export default function OutpassFilters({ state, fixed = {}, placeholder = 'Outpa
           {!('documentStatus' in fixed) && (
             <FilterSelect className="lg:w-auto" label="Document" allLabel="Any document state" value={filters.documentStatus} onChange={set('documentStatus')}
               options={Object.entries(DOCUMENT_STATUS).map(([value, label]) => ({ value, label }))} />
-          )}
-          {listOnly && ['admin', 'warden'].includes(role) && (
-            <FilterSelect className="lg:w-auto" label="Warden notification" allLabel="Any warden notification" value={filters.wardenStatus} onChange={set('wardenStatus')}
-              options={[...Object.entries(NOTICE_STATUS).map(([value, meta]) => ({ value, label: meta.label })), { value: 'UNREAD', label: 'Unread' }, { value: 'ANY', label: 'Warden informed' }]} />
           )}
         </div>
       )}

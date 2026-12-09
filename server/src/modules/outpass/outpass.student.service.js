@@ -32,7 +32,7 @@ export async function formOptions(studentId) {
   return {
     profile: {
       name: a.full_name, registerNumber: a.register_number, department: a.department, school: a.school_name, academicYear: a.academic_year, section: a.section,
-      hostel: a.hostel_name, block: a.block_name, room: a.room_number, email: a.email, mobile: a.mobile,
+      hostel: a.hostel_name, block: a.block_name, floor: a.floor_label, room: a.room_number, email: a.email, mobile: a.mobile,
     },
     authorities: { mentor: a.mentor_name, hod: a.hod_name, ad: a.ad_name, dean: a.dean_name, warden: a.warden_name },
     emergencyApprovers: policy.emergency_approver_roles,
@@ -214,8 +214,9 @@ async function submit(db, actor, id, ctx) {
   const number = `DSU-OP-${year}-${String(counter.last_value).padStart(6, '0')}`;
   const snapshot = {
     studentName: a.full_name, registerNumber: a.register_number, email: a.email, mobile: a.mobile, department: a.department, schoolName: a.school_name,
-    academicYear: a.academic_year, section: a.section, hostelName: a.hostel_name, blockName: a.block_name, roomNumber: a.room_number,
+    academicYear: a.academic_year, section: a.section, hostelName: a.hostel_name, blockName: a.block_name, floorLabel: a.floor_label, roomNumber: a.room_number,
     mentorName: a.mentor_name, hodName: a.hod_name, adName: a.ad_name, deanName: a.dean_name, wardenName: a.warden_name, typeName: type.name, declaration: policy.declaration, policyId: policy.id,
+    rollNumber: a.roll_number, programmeId: a.programme_id, programmeName: a.programme_name, batchId: a.batch_id, batch: a.batch, classId: a.class_id, className: a.class_name,
   };
   const pending = [];
   for (const stage of plan.stages) {

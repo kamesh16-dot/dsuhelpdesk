@@ -8,6 +8,8 @@ export const FIELDS = Object.freeze([
     aliases: ['student name', 'name', 'full name', 'student full name', 'name of the student', 'candidate name'] },
   { key: 'register_number', label: 'Register number', required: true, type: 'identifier',
     aliases: ['register number', 'register no', 'reg no', 'reg number', 'registration number', 'registration no', 'regd no'] },
+  // Mapped from "Roll number" headers when the university keeps a roll number separate from the register number.
+  { key: 'roll_number', label: 'Roll number', type: 'identifier', aliases: ['roll number', 'roll no', 'rollno', 'student roll no', 'student roll number', 'roll'] },
   { key: 'email', label: 'Email', required: true, type: 'email',
     aliases: ['email', 'email id', 'email address', 'student email', 'mail id', 'mail', 'e mail', 'college email', 'student email id'] },
   { key: 'mobile', label: 'Phone number', required: true, type: 'phone',
@@ -16,7 +18,7 @@ export const FIELDS = Object.freeze([
     aliases: ['alternate phone', 'alternate phone number', 'alternate mobile', 'alternate mobile number', 'alt phone', 'alt mobile', 'secondary phone', 'alternate contact'] },
   { key: 'department', label: 'Department', required: true, type: 'department',
     aliases: ['department', 'dept', 'branch', 'department name', 'dept name'] },
-  { key: 'course', label: 'Course', type: 'text', max: 80, aliases: ['course', 'programme', 'program', 'degree', 'course name'] },
+  { key: 'course', label: 'Course', type: 'text', max: 80, aliases: ['course', 'programme', 'program', 'degree', 'course name', 'degree programme', 'degree program', 'programme name'] },
   { key: 'academic_year', label: 'Academic year', required: true, type: 'academicYear',
     aliases: ['year', 'academic year', 'current year', 'year of study', 'study year'] },
   { key: 'section', label: 'Section', type: 'section', aliases: ['section', 'sec', 'class section'] },
@@ -32,8 +34,10 @@ export const FIELDS = Object.freeze([
   // Outpass approvers: an employee ID, email or exact name. The mentor is assigned to the student; school, HOD, dean
   // and warden come from the faculty assignments, so those columns are only checked against them.
   { key: 'school', label: 'School', type: 'location', aliases: ['school', 'school name', 'school code'] },
+  { key: 'class', label: 'Class', type: 'location', aliases: ['class', 'class name', 'class code', 'classroom'] },
   { key: 'mentor', label: 'Mentor', type: 'location', aliases: ['mentor', 'mentor name', 'mentor id', 'mentor email', 'mentor code', 'faculty mentor'] },
   { key: 'hod', label: 'HOD', type: 'location', aliases: ['hod', 'hod name', 'hod id', 'hod email', 'head of department', 'head of the department'] },
+  { key: 'ad', label: 'AD (Associate Dean)', type: 'location', aliases: ['ad', 'ad name', 'ad id', 'ad email', 'associate dean', 'associate dean name'] },
   { key: 'dean', label: 'Dean', type: 'location', aliases: ['dean', 'dean name', 'dean id', 'dean email'] },
   { key: 'warden', label: 'Hostel warden', type: 'location', aliases: ['warden', 'warden name', 'warden id', 'warden email', 'hostel warden'] },
 ]);
@@ -51,5 +55,5 @@ export const TEMPLATE_COLUMNS = Object.freeze([
   ['department', 'Department'], ['academic_year', 'Academic Year'], ['hostel', 'Hostel Name'], ['block', 'Block'],
   ['room_number', 'Room Number'], ['floor', 'Floor'], ['bed_number', 'Bed Number'], ['alternate_mobile', 'Alternate Phone'],
   ['course', 'Course'], ['batch', 'Batch'], ['admission_date', 'Admission Date'], ['expected_graduation', 'Expected Graduation'],
-  ['section', 'Section'], ['school', 'School'], ['mentor', 'Mentor'], ['hod', 'HOD'], ['dean', 'Dean'], ['warden', 'Hostel Warden'],
+  ['section', 'Section'], ['school', 'School'], ['mentor', 'Mentor'], ['hod', 'HOD'], ['ad', 'AD'], ['dean', 'Dean'], ['warden', 'Hostel Warden'],
 ]);

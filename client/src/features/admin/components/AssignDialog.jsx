@@ -36,8 +36,14 @@ export default function AssignDialog({ open, onClose, complaint, staff = [], onA
       const bAway = ['on_leave', 'off_duty'].includes(b.availability) ? 1 : 0;
       return aMatch - bMatch || aAway - bAway || a.openAssignments - b.openAssignments || a.fullName.localeCompare(b.fullName);
     });
-    return showAll ? sorted : sorted.filter((member) => matches(member) || (!member.category && !member.department));
-  }, [staff, matches, showAll]);
+    // Staff attached to another hostel or block can't take this complaint (the server refuses it too).
+    const hostelId = complaint.location?.hostel?.id;
+    const blockId = complaint.location?.block?.id;
+    const sameHostel = (member) =>
+      (!member.hostel || !hostelId || member.hostel.id === hostelId) && (!member.blockId || !blockId || member.blockId === blockId);
+    const local = sorted.filter(sameHostel);
+    return showAll ? local : local.filter((member) => matches(member) || (!member.category && !member.department));
+  }, [staff, matches, showAll, complaint.location]);
 
   const submit = async () => {
     if (!selected) {

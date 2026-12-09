@@ -201,6 +201,9 @@ export async function seedDemo(client, { log, demoPassword }) {
     for (const department of person.departments ?? []) {
       await client.query('INSERT INTO hod_assignments (hod_id, department_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, await academicId(department)]);
     }
+    // Mentors and HODs are based in one department (their first class or department).
+    const home = person.classes?.[0]?.[0] ?? person.departments?.[0];
+    if (home) await client.query('UPDATE management_staff SET academic_department_id = $2 WHERE user_id = $1', [userId, await academicId(home)]);
     if (person.school) {
       await client.query('INSERT INTO schools (name, code) VALUES ($1, $2) ON CONFLICT DO NOTHING', [person.school.name, person.school.code]);
       const schoolId = (await client.query('SELECT id FROM schools WHERE code = $1 AND deleted_at IS NULL', [person.school.code])).rows[0].id;

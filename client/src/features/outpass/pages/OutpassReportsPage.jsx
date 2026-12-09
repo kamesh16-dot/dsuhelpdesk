@@ -61,7 +61,7 @@ export default function OutpassReportsPage({ title = 'Reports', initial }) {
           <FormField label="Report" htmlFor="report-type" className="mb-4 max-w-md">
             <Select id="report-type" value={type ?? ''} onChange={(event) => state.update({ type: event.target.value })} options={(types.data ?? []).map((item) => ({ value: item.type, label: item.title }))} />
           </FormField>
-          <OutpassFilters state={state} listOnly={false} />
+          <OutpassFilters state={state} />
           {error ? <Card><ErrorState message={getErrorMessage(error)} onRetry={reload} /></Card> : !report ? <Skeleton className="h-96 w-full" /> : (
             <div className={loading ? 'space-y-6 opacity-60' : 'space-y-6'} aria-busy={loading}>
               <Card>

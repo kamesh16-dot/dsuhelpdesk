@@ -15,7 +15,7 @@ export default function OutpassAnalyticsPage() {
   return (
     <>
       <PageHeader title="Analytics" description="Applications that reached you. Dates are submission dates." />
-      <OutpassFilters state={state} listOnly={false} />
+      <OutpassFilters state={state} />
       <OutpassCharts data={data} loading={loading} error={error} onRetry={reload} show={['departments', 'decisions', 'monthly', 'types', 'rates', 'times', 'stages']} />
     </>
   );

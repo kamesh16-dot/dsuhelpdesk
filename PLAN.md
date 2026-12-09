@@ -2,6 +2,15 @@
 
 Plan for the "Hostel Help Desk — Complete System Upgrade" brief, based on the codebase as it stood on 2026-12-05. Status is tracked in [PROGRESS.md](PROGRESS.md), test coverage in [CHECKLIST.md](CHECKLIST.md).
 
+## Academic hierarchy and role-scoped access (2026-12-09)
+
+Brief: "DSU Hostel Desk – Academic Hierarchy, Department Standardization and Role-Based Access Control".
+
+1. Migration 011 (additive, keeps existing text columns). Master tables: `student_years`, `academic_years`, `programmes`, `batches`, `sections`, `academic_classes`. ID columns on `students` and `student_registry`, kept consistent with the text columns by the `sync_student_academics` trigger. `management_staff.academic_department_id` sets a home department for mentors and HODs. ADs can be assigned per department. The `department_authorities` view resolves AD (department > school > university) and Dean (school > university) and feeds `student_outpass_authorities`.
+2. Server: `modules/academic/` provides master-data CRUD (in-use protection, audit), `hierarchyFor(viewer)` scoped in SQL, and home-department rules. Students can be filtered and saved by school, programme, class, batch, mentor and roll number. Outpass snapshots include programme, class and batch. Import adds roll number, AD, programme, section and mentor-department checks.
+3. Client: Admin "Academic Structure" (master lists) and "Academic Hierarchy". "Academic Hierarchy" is also in every approver portal. The student form adds the new fields. The admin and portal student lists gain school, programme, class and mentor filters.
+4. Tests and docs. Done; see PROGRESS.md and TEST_REPORT.md.
+
 ## Dynamic outpass workflow (2026-12-09)
 
 1. Migration 010 (additive; backs up legacy data in place): role `ad`, `ad_assignments`, `university_calendar` (+ Sunday weekly holiday), request workflow columns (type, priority, day type, calendar rule, workflow snapshot, policy version), stage statuses `SKIPPED_BY_POLICY` / `BYPASSED_WITH_AUTHORIZATION`, approval levels renumbered to MENTOR 1, HOD 2, AD 3, DEAN 4, WARDEN 5; generic DB guards.
@@ -123,3 +132,10 @@ Plan for the "Student Management & Intelligent Bulk Excel Import" brief (2026-12
 ## DSU GatePass (student outpasses)
 
 Built on 2026-12-08 as its own module. Plan and set-up steps: [docs/outpass/PLAN.md](docs/outpass/PLAN.md). Design: [docs/outpass/ARCHITECTURE.md](docs/outpass/ARCHITECTURE.md).
+
+## Academic Structure Management (2026-12-09)
+Goal: one admin module, **Academic Management**, for School → Degree programme → Department → Batch → Year → Class → Mentor → Students, used by ID everywhere (forms, filters, import, outpass routing).
+- **DB (migration 012, additive):** programmes move to school level; `department_programmes` (M:N) says which departments offer a programme; classes get an academic session (`academic_year_id`) and are unique per department/programme/batch/session/year/section; `academic_promotions` + `student_academic_history`; view `academic_student_records` (accounts + unregistered roster). No data is deleted; archiving = `is_active = FALSE`, removal is refused when in use.
+- **API:** `/api/admin/academic/:entity` lists with search, status, filters, pagination, record counts and timestamps; `summary`, `allocations`, `promotions/preview`, `promotions`, `runs`, `history`. Admin only, enforced on the server.
+- **Client:** sidebar group *Academic Management* (dashboard, one page per list, Staff Allocation = faculty assignments, Student Allocation, Promotion, Hierarchy). `/admin/academic-structure` redirects.
+- **Rules:** never create masters from an import; never promote without preview + confirm; the server recomputes a promotion plan and refuses a stale selection.

@@ -23,8 +23,16 @@ export default function ForwardDialog({ open, complaint, departments = [], super
   const [saving, setSaving] = useState(false);
 
   const activeDepartments = departments.filter((d) => d.isActive || d.id === complaint.department?.id);
+  const hostelId = complaint.location?.hostel?.id;
+  const blockId = complaint.location?.block?.id;
+  // A supervisor scoped to hostels only covers complaints from those hostels (or blocks).
+  const coversHostel = (supervisor) =>
+    !hostelId ||
+    !supervisor.hostelScopes?.length ||
+    supervisor.hostelScopes.some((s) => s.hostelId === hostelId && (!s.blockId || s.blockId === blockId));
   const covers = (supervisor, department) =>
-    !department || !supervisor.departments?.length || supervisor.departments.some((d) => String(d.id) === department);
+    coversHostel(supervisor) &&
+    (!department || !supervisor.departments?.length || supervisor.departments.some((d) => String(d.id) === department));
   const eligibleSupervisors = supervisors.filter((s) => covers(s, departmentId));
 
   const chooseDepartment = (value) => {

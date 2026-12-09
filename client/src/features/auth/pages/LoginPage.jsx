@@ -68,6 +68,7 @@ export default function LoginPage() {
           label="Email, register number or staff ID"
           htmlFor="identifier"
           error={errors.identifier}
+          hint="Staff whose email is shared by more than one account sign in with their employee ID."
         >
           <Input
             id="identifier"

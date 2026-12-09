@@ -102,6 +102,28 @@ export const adminApi = {
     export: (params) => download('/admin/students/export', params, `DSU_Students.${params.format ?? 'csv'}`),
   },
 
+  /**
+   * Academic master data. Every list (schools, departments, programmes, academic-years, batches, sections, classes) is
+   * searchable and paged; schools and departments are saved through their own endpoints. Sections are keyed by code.
+   */
+  academic: {
+    options: (options) => get('/admin/academic/options', options),
+    summary: (options) => get('/admin/academic/summary', options),
+    list: (entity, params, options) => list(`/admin/academic/${entity}`, params, options),
+    allocate: (body) => post('/admin/academic/allocations', body),
+    previewPromotion: (body) => post('/admin/academic/promotions/preview', body),
+    promote: (body) => post('/admin/academic/promotions', body),
+    classDetail: (id, options) => get(`/admin/academic/classes/${id}`, options),
+    setClassMentor: (id, mentorId) => put(`/admin/academic/classes/${id}/mentor`, { mentorId }),
+    removeClassMentor: (id) => del(`/admin/academic/classes/${id}/mentor`),
+    createClassRange: (body) => post('/admin/academic/classes/range', body),
+    runs: (options) => get('/admin/academic/runs', options),
+    history: (params, options) => get('/admin/academic/history', { ...options, params }),
+    create: (entity, body) => post(`/admin/academic/${entity}`, body),
+    update: (entity, key, body) => patch(`/admin/academic/${entity}/${encodeURIComponent(key)}`, body),
+    remove: (entity, key) => del(`/admin/academic/${entity}/${encodeURIComponent(key)}`),
+  },
+
   academicDepartments: {
     list: (options) => get('/admin/academic-departments', options),
     create: (body) => post('/admin/academic-departments', body),
@@ -115,8 +137,9 @@ export const adminApi = {
     settings: (options) => get(`${imp}/settings`, options),
     saveSettings: (body) => put(`${imp}/settings`, body),
     list: (params, options) => list(imp, params, options),
-    upload: (file, onUploadProgress) => {
+    upload: (file, onUploadProgress, classId) => {
       const form = new FormData();
+      if (classId) form.append('classId', String(classId));
       form.append('file', file);
       return http.post(imp, form, { timeout: 180_000, onUploadProgress }).then(unwrap);
     },
@@ -145,6 +168,7 @@ export const adminApi = {
     list: (params, options) => list('/admin/users', params, options),
     get: (id, options) => get(`/admin/users/${id}`, options),
     create: (body) => post('/admin/users', body),
+    nextEmployeeCode: (role, options) => get('/admin/users/next-employee-code', { ...options, params: { role } }),
     update: (id, body) => patch(`/admin/users/${id}`, body),
     setStatus: (id, isActive) => post(`/admin/users/${id}/status`, { isActive }),
     resetPassword: (id, password) => post(`/admin/users/${id}/reset-password`, password ? { password } : {}),

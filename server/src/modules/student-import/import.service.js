@@ -59,6 +59,23 @@ async function loadSession(id, db = pool, { lock = false } = {}) {
   return rows[0];
 }
 
+/** Required fields a class import fills in itself. */
+const provided = (s) => Object.keys(s.defaults ?? {});
+
+/** The values a class import gives every row: the class and its department, programme, batch, year and section. */
+async function classDefaults(classId) {
+  const { rows: [c] } = await pool.query(
+    `SELECT c.id, c.name, c.student_year, c.section, c.is_active, d.name AS department, s.name AS school, p.name AS programme, b.label AS batch
+       FROM academic_classes c JOIN academic_departments d ON d.id = c.department_id LEFT JOIN schools s ON s.id = d.school_id
+       LEFT JOIN programmes p ON p.id = c.programme_id LEFT JOIN batches b ON b.id = c.batch_id
+      WHERE c.id = $1 AND c.deleted_at IS NULL`,
+    [classId],
+  );
+  if (!c?.is_active) throw ApiError.validation(undefined, { classId: 'Choose an active class' });
+  const values = { class: c.name, department: c.department, academic_year: String(c.student_year), school: c.school, course: c.programme, batch: c.batch, section: c.section };
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null && v !== undefined));
+}
+
 function assertEditable(session) {
   if (session.status === 'processing') throw ApiError.conflict('This import is running.', 'IMPORT_RUNNING');
   if (FINAL.includes(session.status) && session.status !== 'failed') throw ApiError.conflict(`This import is ${session.status.replace(/_/g, ' ')}.`, 'IMPORT_CLOSED');
@@ -76,7 +93,9 @@ function toSessionDto(s, users = {}) {
     headerRow: s.header_row,
     headers: s.headers,
     mapping: s.mapping,
-    mappingCheck: s.mapping?.length ? checkMapping(s.mapping, new Set(s.headers.filter((h) => h.samples?.length).map((h) => h.index))) : null,
+    mappingCheck: s.mapping?.length ? checkMapping(s.mapping, new Set(s.headers.filter((h) => h.samples?.length).map((h) => h.index)), provided(s)) : null,
+    targetClass: s.target_class_id ? { id: s.target_class_id, name: s.target_class_name ?? null } : null,
+    defaults: s.defaults ?? {},
     duplicateMode: s.duplicate_mode,
     importMode: s.import_mode,
     status: s.status,
@@ -99,8 +118,9 @@ function toSessionDto(s, users = {}) {
   };
 }
 
-const SESSION_SELECT = `SELECT s.*, up.full_name AS uploaded_by_name, cb.full_name AS confirmed_by_name
+const SESSION_SELECT = `SELECT s.*, up.full_name AS uploaded_by_name, cb.full_name AS confirmed_by_name, tc.name AS target_class_name
   FROM student_import_sessions s
+  LEFT JOIN academic_classes tc ON tc.id = s.target_class_id
   LEFT JOIN users up ON up.id = s.uploaded_by
   LEFT JOIN users cb ON cb.id = s.confirmed_by`;
 
@@ -156,12 +176,13 @@ function extract(workbook, sheetName, headerRow, settings) {
 }
 
 /** Step 2: receive and parse a file. Nothing is written to student records. */
-export async function createSession(actor, file) {
+export async function createSession(actor, file, { classId = null } = {}) {
   const settings = await getImportSettings();
   if (!file) throw ApiError.validation('Choose a file to upload.', { file: 'Choose a file to upload' });
   if (file.size > settings.maxFileMb * 1024 * 1024) {
     throw new ApiError(422, `The file is larger than ${settings.maxFileMb} MB.`, { code: 'FILE_TOO_LARGE', details: { fields: { file: `Maximum ${settings.maxFileMb} MB` } } });
   }
+  const defaults = classId ? await classDefaults(classId) : {};
   const fileName = path.basename(String(file.originalname ?? 'upload')).replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(0, 200);
   const fileType = detectFileType(file.buffer, fileName);
   const workbook = readWorkbook(file.buffer, fileType, settings);
@@ -174,13 +195,13 @@ export async function createSession(actor, file) {
     await withTransaction(async (db) => {
       await db.query(
         `INSERT INTO student_import_sessions (id, file_name, file_type, file_size, file_hash, file_path, sheets, sheet_name, header_row,
-                                              headers, mapping, status, total_rows, uploaded_by, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'mapping_required',$12,$13, now() + make_interval(hours => $14))`,
+                                              headers, mapping, status, total_rows, uploaded_by, expires_at, target_class_id, defaults)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'mapping_required',$12,$13, now() + make_interval(hours => $14), $15, $16)`,
         [id, fileName, fileType, file.size, crypto.createHash('sha256').update(file.buffer).digest('hex'), key, JSON.stringify(sheets),
-          sheetName, parsed.headerRow, JSON.stringify(parsed.headers), JSON.stringify(parsed.mapping), parsed.rows.length, actor.id, settings.sessionHours],
+          sheetName, parsed.headerRow, JSON.stringify(parsed.headers), JSON.stringify(parsed.mapping), parsed.rows.length, actor.id, settings.sessionHours, classId, JSON.stringify(defaults)],
       );
       await insertRows(db, id, parsed.rows);
-      await recordAdminAction(db, actor, { action: 'students.import_uploaded', entityType: 'student_import', entityId: id, entityLabel: fileName, next: { rows: parsed.rows.length, sheet: sheetName } });
+      await recordAdminAction(db, actor, { action: 'students.import_uploaded', entityType: 'student_import', entityId: id, entityLabel: fileName, next: { rows: parsed.rows.length, sheet: sheetName, ...(classId && { classId, className: defaults.class }) } });
     });
   } catch (err) {
     await removeFile(key);
@@ -218,7 +239,7 @@ export async function saveMapping(actor, id, { choices = [], duplicateMode }) {
   if (choices.some((c) => !indexes.has(c.index))) throw ApiError.validation('Unknown column.', { choices: 'A column does not exist in this sheet' });
   const settings = await getImportSettings();
   const mapping = applyManualMapping(session.mapping, choices, session.headers, { rollNumberIsRegisterNumber: settings.rollNumberIsRegisterNumber });
-  const check = checkMapping(mapping);
+  const check = checkMapping(mapping, null, provided(session));
   await pool.query(
     `UPDATE student_import_sessions SET mapping = $2, duplicate_mode = COALESCE($3, duplicate_mode),
             status = 'mapping_required', summary = '{}', validated_at = NULL WHERE id = $1`,
@@ -268,7 +289,7 @@ export async function runValidation(session, db) {
     if (typeof email === 'string') emails.add(email.trim().toLowerCase());
   }
   const [refs, identities] = await Promise.all([loadReferences(db), loadIdentities(db, [...regs], [...emails])]);
-  const results = validateRows({ rows, columns, headers, mode: session.duplicate_mode, settings, refs, identities });
+  const results = validateRows({ rows, columns, headers, mode: session.duplicate_mode, settings, refs, identities, defaults: session.defaults ?? {}, targetClassId: session.target_class_id ?? null });
   for (const r of results) {
     if (r.changes?.room) {
       const cur = refs.rooms.get(Number(r.changes.room.current));
@@ -293,7 +314,7 @@ export async function runValidation(session, db) {
 export async function validateSession(id) {
   const session = await loadSession(id);
   assertEditable(session);
-  if (!checkMapping(session.mapping).ok) throw ApiError.conflict('Finish the column mapping first.', 'MAPPING_INCOMPLETE');
+  if (!checkMapping(session.mapping, null, provided(session)).ok) throw ApiError.conflict('Finish the column mapping first.', 'MAPPING_INCOMPLETE');
   await pool.query("UPDATE student_import_sessions SET status = 'validating' WHERE id = $1", [id]);
   try {
     const { summary } = await runValidation(session, pool);
@@ -373,7 +394,7 @@ export async function updateRow(actor, id, rowId, { overrides, excluded, approve
     'UPDATE student_import_rows SET overrides = $2, excluded = COALESCE($3, excluded), changes = $4 WHERE id = $1',
     [rowId, JSON.stringify(nextOverrides), excluded ?? null, JSON.stringify(changes)],
   );
-  if (checkMapping(session.mapping).ok) await validateSession(id);
+  if (checkMapping(session.mapping, null, provided(session)).ok) await validateSession(id);
   return { session: await getSession(id), row: (await listRows(id, { rowId, page: 1, pageSize: 1 })).items[0] };
 }
 
@@ -382,7 +403,7 @@ export async function resetRow(actor, id, rowId) {
   const session = await loadSession(id);
   assertEditable(session);
   await pool.query("UPDATE student_import_rows SET overrides = '{}', excluded = FALSE, changes = '{}' WHERE id = $1 AND session_id = $2 AND status NOT IN ('imported','updated')", [rowId, id]);
-  if (checkMapping(session.mapping).ok) await validateSession(id);
+  if (checkMapping(session.mapping, null, provided(session)).ok) await validateSession(id);
   return getSession(id);
 }
 
@@ -484,6 +505,7 @@ const EDITABLE_COLUMNS = {
   alternate_mobile: ['alternate_mobile', 'students', 'alternate_mobile'],
   department: ['department', 'students', 'department'],
   academic_year: ['academic_year', 'students', 'academic_year'],
+  roll_number: ['roll_number', 'students', 'roll_number'],
   course: ['course', 'students', 'course'],
   batch: ['batch', 'students', 'batch'],
   section: ['section', 'students', 'section'],
@@ -509,6 +531,12 @@ async function applyUpdate(db, actor, row) {
     const [rosterCol, table, col] = EDITABLE_COLUMNS[field];
     roster[rosterCol] = c.incoming;
     (table === 'users' ? users : students)[col] = c.incoming;
+    // The master-data link moves with its text, so the two never disagree.
+    const link = { course: ['programme_id', row.resolved?.programmeId], batch: ['batch_id', row.resolved?.batchId], department: ['department_id', row.resolved?.departmentId] }[field];
+    if (link) {
+      roster[link[0]] = link[1] ?? null;
+      students[link[0]] = link[1] ?? null;
+    }
   }
   const set = (obj, start) => Object.keys(obj).map((k, i) => `${k} = $${i + start}`).join(', ');
   if (row.match_registry_id) {
@@ -574,15 +602,19 @@ async function executeImport(claimed) {
         alternate_mobile: r.normalized.alternate_mobile ?? null, course: r.normalized.course ?? null, batch: r.normalized.batch ?? null, section: r.normalized.section ?? null,
         admission_date: r.normalized.admission_date ?? null, expected_graduation_date: r.normalized.expected_graduation ?? null,
         allocated_room_id: r.resolved.roomId ?? null, bed_number: r.normalized.bed_number ?? null,
+        roll_number: r.normalized.roll_number ?? null, department_id: r.resolved.departmentId ?? null, programme_id: r.resolved.programmeId ?? null, batch_id: r.resolved.batchId ?? null,
+        class_id: r.resolved.classId ?? null,
       }));
       const { rows: inserted } = await db.query(
         `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, alternate_mobile, course, batch, section,
-                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, source, import_session_id, created_by, updated_by)
+                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, source, import_session_id, created_by, updated_by,
+                                       roll_number, department_id, programme_id, batch_id, class_id)
          SELECT x.register_number, x.full_name, x.department, x.academic_year, x.email, x.mobile, x.alternate_mobile, x.course, x.batch, x.section,
-                x.admission_date, x.expected_graduation_date, x.allocated_room_id, x.bed_number, 'excel', $2, $3, $3
+                x.admission_date, x.expected_graduation_date, x.allocated_room_id, x.bed_number, 'excel', $2, $3, $3,
+                x.roll_number, x.department_id, x.programme_id, x.batch_id, x.class_id
            FROM jsonb_to_recordset($1::jsonb) AS x(register_number text, full_name text, department text, academic_year smallint, email text,
                 mobile text, alternate_mobile text, course text, batch text, section text, admission_date date, expected_graduation_date date,
-                allocated_room_id int, bed_number text)
+                allocated_room_id int, bed_number text, roll_number text, department_id int, programme_id int, batch_id int, class_id int)
          ON CONFLICT DO NOTHING
          RETURNING id, register_number`,
         [JSON.stringify(payload), session.id, actor.id],

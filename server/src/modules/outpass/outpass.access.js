@@ -98,8 +98,9 @@ export async function resolveAuthorities(studentId, db = pool) {
             hd.full_name AS hod_name, hd.is_active AND hd.deleted_at IS NULL AS hod_active,
             dn.full_name AS dean_name, dn.is_active AND dn.deleted_at IS NULL AS dean_active,
             ad.full_name AS ad_name, ad.is_active AND ad.deleted_at IS NULL AS ad_active,
-            w.full_name AS warden_name, w.is_active AND w.deleted_at IS NULL AS warden_active
+            w.full_name AS warden_name, w.is_active AND w.deleted_at IS NULL AS warden_active, COALESCE(NULLIF(btrim(fl.label), ''), 'Floor ' || fl.floor_number) AS floor_label
        FROM student_outpass_authorities v
+       LEFT JOIN rooms rm ON rm.id = v.room_id LEFT JOIN floors fl ON fl.id = rm.floor_id
        LEFT JOIN users m ON m.id = v.mentor_id LEFT JOIN users hd ON hd.id = v.hod_id
        LEFT JOIN users dn ON dn.id = v.dean_id LEFT JOIN users w ON w.id = v.warden_id LEFT JOIN users ad ON ad.id = v.ad_id
       WHERE v.student_id = $1`,

@@ -2,6 +2,21 @@
 
 Tracks every requirement from the project brief. ✅ done · ⚠️ done with a noted limitation
 
+## Academic hierarchy and role-scoped access (2026-12-09)
+
+| Item | Status |
+|---|---|
+| Migration `011_academic_hierarchy.sql`: master tables, student ID links + consistency trigger, roll number (unique), home department, department-level AD, `department_authorities` view | VERIFIED (tests; applied to dev DB after backup `backups/hostel_desk-2026-12-09T14-59-14-078Z.dump`. 4 students and 10 roster rows kept, all linked to their departments) |
+| Admin CRUD for programmes, academic years, batches, sections and classes; refuses deleting or moving entries in use; audited | VERIFIED (`server/tests/academic-hierarchy.test.js`) |
+| Every department belongs to a school (enforced when saving; a school cannot drop its departments) | VERIFIED (tests). ⚠️ The 7 existing dev departments have no school yet; an admin must assign them. This is not a DB NOT NULL. |
+| Mentor and HOD assignments must stay within the person's home department | VERIFIED (tests) |
+| AD per department or per school; Dean per school; resolved automatically, so students cannot choose approvers | VERIFIED (tests) |
+| Hierarchy API scoped by role: admin sees all, Dean their schools, AD and HOD their departments, mentor their students; student and warden get 403 | VERIFIED (tests) |
+| Student fields: roll number, school, programme, class, batch, academic year, mentor; directory filters by each | VERIFIED (server tests); client form and filters IMPLEMENTED, unit-tested, built |
+| Outpass snapshot and report filters by programme, batch, class and mentor | VERIFIED (tests) |
+| Excel import: roll number, AD, programme, section, batch, mentor-department, duplicate roll checks; preview errors per row; transactional confirm | VERIFIED (tests) |
+| Client: Academic Structure, Academic Hierarchy (admin + approver portals), navigation | IMPLEMENTED, TESTED (vitest, build, nav-route test); not clicked through in a browser |
+
 ## Warden approval stage and Warden Portal (2026-12-09)
 
 Brief: "Warden Portal Implementation, Approval Workflow & Full System Quality Audit". Workflow is now Student → Mentor → HOD → Dean → **Hostel Warden** → outpass generation.
@@ -359,3 +374,24 @@ Details: [STUDENT_IMPORT.md](STUDENT_IMPORT.md), [FIELD_MAPPING.md](FIELD_MAPPIN
 - [ ] Not a git repository. Run `git init` before further changes so work can be tracked.
 - [ ] Dependencies are not installed (`npm run install:all`).
 - [ ] There is no `server/.env` yet. Copy it from `.env.example`, then run `npm run db:setup`.
+
+## Academic Structure Management (2026-12-09) — implemented, not browser-tested
+- Migration 012 (school-level programmes, `department_programmes`, class session, promotion runs, academic history, `academic_student_records` view). Applied to the test DB and the dev DB.
+- Server: paged/filtered master lists with counts; programme offerings; dashboard summary; bulk allocation (class / mentor / department transfer) with history and audit; promotion preview + apply (advisory lock, stale-plan check, graduation, roster archiving); directory filter `classStatus=none`; import validates class, programme offering and class consistency, and the template lists programmes and classes.
+- Client: Academic Management nav group; dashboard; list pages for schools, degree programmes, departments, batches, sessions, sections, classes (search, status, cascading filters, pagination, counts, updated date, edit, archive/restore with confirmation, remove when unused); Student Allocation; Promotion; student form programme/class cascade (programmes by offering department, class shows its mentor).
+- Known gaps: no browser click-through; an import update row does not change an existing student's class (warning `class_not_applied`; use Student Allocation); schools/departments are still saved through their original endpoints (same audit trail).
+
+## Class management (2026-12-09) — implemented, not browser-tested
+- Class page `/admin/academic/classes/:id`: hierarchy (school, programme, department, batch, session, year, section), class mentor assign / change / remove (department mentors only), students of the class with add new (form pre-filled from the class), add existing (same department), edit, remove from class (single or bulk), open record, import Excel into the class.
+- "Add classes A1–A7…" on the Classes list: one department/programme/batch/session/year, sections `prefix+from…to`; new section codes only with the confirmation box; existing classes skipped.
+- Import into a class: `POST /admin/student-imports` with `classId`; migration 013 (`student_import_sessions.target_class_id`, `defaults`). Empty department/programme/batch/year/section/class cells and missing columns take the class's values; the sheet needs only name, register number, email, phone. Existing students are still not moved by an import (use "Add existing students").
+- Allocation `removeFromClass: true` takes students out of a class (history `class_changed`).
+- 2026-12-09 follow-up — **a class is its section** (user decision: "AIDS has classes A1–A7, Cyber B1–B2"): the class form takes one required code (A1) plus an optional display name; saving a class adds its code to the section list; the Sections tab and the student form's separate Section picker are gone (the class sets the section; no class = no section); range creation no longer asks to create sections; an import row with a section but no class column joins that department/year's class of the same code.
+- 2026-12-09 — staff email no longer has to be unique (user request: remove "Another account already uses this email address"). Students stay unique. Shared email can't be used to sign in or reset a password (ambiguous); employee ID works. Login page hint added. Migration 014; dev DB backed up first (`backups/hostel_desk-2026-12-09T18-06-00-416Z.dump`).
+- 2026-12-09 follow-up — **Warden Notifications module removed** (user request): admin sidebar item, its list page (old URL redirects to All Applications), the dashboard card and chart, and the "Warden notification" list filter. Server data and endpoints are unchanged; no records deleted.
+- 2026-12-09 follow-up — **hostel, floor and room on student data** (only hostel students get outpasses): the apply form, outpass details, outpass PDF ("Room 101 (Floor 1)"), outpass tables and the outpass student list show hostel · block · floor · room; new outpasses store `floorLabel` in their snapshot (older ones show no floor). Class page, Student Allocation and the add-existing picker show "Hostel · floor · room" or "No room — can't apply for outpass"; the directory's room label includes the floor. No migration.
+- 2026-12-09 follow-up — **Academic Hierarchy removed from the HOD portal** (user request): no sidebar item; `/hod/hierarchy` redirects to the HOD dashboard. Mentor, AD, Dean and admin keep it. Server endpoint unchanged.
+- 2026-12-10 follow-up — **HOD form assigns the HOD** (user report: HOD with home department AIDS, student still "No HOD is assigned"): saving an HOD with a home department now creates the HOD assignment for it (create, home department changed, or department without an HOD); a new HOD of a department replaces the previous one and waiting applications move to them; an unchanged re-save never takes a department back. Changing an HOD's home department still requires reassigning their old department first.
+- 2026-12-10 follow-up — **class students follow the class mentor** (user report: class mentor changed, student portal still showed the old mentor — the student had a personal mentor assignment, which outranks the class one): assigning/changing a class mentor now ends the personal mentor assignments of the class's students; placing students in a class (allocation, class page, student form) does the same; outpasses waiting at the mentor stage move to the class mentor; audited as `mentor_assignment.class_followed`. Student Allocation "Assign mentor" still sets a personal override.
+- 2026-12-10 follow-up — **Academic Hierarchy removed from every portal** (user request): no sidebar item for mentor, HOD, AD, Dean or admin; `/admin/academic/hierarchy`, `/admin/academic-hierarchy` and each approver `/…/hierarchy` redirect. Server endpoints unchanged; `AcademicHierarchyPage.jsx` is untracked and now unreferenced (not deleted).
+- 2026-12-10 follow-up — **complaints stay inside the student's hostel** (user request: a Boys Hostel student's complaint must only reach Boys Hostel staff). Wardens and estate managers were already hostel-scoped. New: supervisors may have hostel scopes (user form); a new or reopened complaint only goes to a default supervisor who covers its hostel, else to the single supervisor scoped to both its department and hostel, else stays unassigned for management to forward; forward refuses a supervisor of another hostel; assign refuses maintenance staff attached to another hostel/block (staff with no hostel serve all). Assign/forward dialogs hide those choices. Demo seed: electrician and plumber now serve every hostel (they were the only ones and served the Girls Hostel in tests). Dev DB unchanged — its supervisors have no hostel scopes yet, so set them in Users → edit supervisor.

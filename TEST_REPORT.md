@@ -1,5 +1,58 @@
 # Test reports
 
+## Shared staff email (2026-12-09)
+
+Server `npm test` **274 / 274 passed** (new: two staff accounts share an email; email sign-in refused when shared, employee IDs sign in; student emails still unique). Client `vitest run` 81 / 81, ESLint clean, `vite build` succeeded. Dev DB backed up before migration 014.
+
+## Class = section (2026-12-09)
+
+| Suite | Result |
+|---|---|
+| Server `npm test` | **273 / 273 passed** (class by code alone, section required, range without confirmation, import section → class) |
+| Client `vitest run` | **81 / 81 passed** (new: add a class by its code; no Sections tab) |
+| Client ESLint / `vite build` | clean / succeeded |
+
+No migration. Not run: browser click-through.
+
+## Class management (2026-12-09)
+
+| Suite | Result |
+|---|---|
+| Server `npm test` | **273 / 273 passed** (3 new: class range, class mentor, import into class + remove from class) |
+| Client `vitest run` | **80 / 80 passed** (3 new: class mentor, remove from class, class range) |
+| Client ESLint / `vite build` | clean / succeeded |
+| Dev DB | backup `backups/hostel_desk-2026-12-09T17-42-37-567Z.dump` taken **before** applying migration 013 |
+
+Not run: browser click-through.
+
+## Academic Structure Management (2026-12-09)
+
+Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport (no real email sent).
+
+| Suite | Result |
+|---|---|
+| Server `npm test` | **270 / 270 passed** (academic suite 16 tests, incl. lists, class import, summary, allocation, `classStatus=none`, promotion) |
+| Client `vitest run` | **77 / 77 passed** (new: entity bodies, cascade, list page add-programme, old-route redirect, student allocation, promotion) |
+| Client ESLint (`src`, `tests`) | clean |
+| Client `vite build` | succeeded |
+
+Note: migration 012 was applied to the dev DB **before** a fresh backup was taken (the latest earlier backup was `…T16-13-12-004Z`). Row counts were checked afterwards (no loss) and a backup was taken: `backups/hostel_desk-2026-12-09T16-32-55-500Z.dump`.
+Not run: browser click-through and responsive checks.
+
+## Academic hierarchy (2026-12-09)
+
+Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport.
+
+| Suite | Result |
+|---|---|
+| Server `npm test` | **262 / 262 passed** (8 new in `academic-hierarchy.test.js`) |
+| Client `vitest run` | **64 / 64 passed** (3 new in `academic.test.jsx`; nav test covers the new routes) |
+| Client ESLint (`src`, `tests`) | clean |
+| Client `vite build` | succeeded |
+| Dev DB: backup (`backups/hostel_desk-2026-12-09T14-59-14-078Z.dump`), `db:migrate` 011, new code booted on a spare port, `/api/health` | passed |
+
+Not run: browser click-through and responsive checks; server ESLint (no config).
+
 ## Dynamic outpass workflow (2026-12-09)
 
 Environment: local macOS, PostgreSQL 18 `hostel_desk_test`, console email transport (no real email sent).
@@ -120,3 +173,8 @@ Headless Chrome against the built client and the `_test` database:
 - Performance with production-sized data. The development database had no complaints.
 - Cross-browser checks beyond Chrome.
 - PDF export started from the browser UI. Generation and download are covered by API tests.
+
+### 2026-12-10 — hostel-scoped complaints, hierarchy removal
+- Server `npm test`: 277 pass, 0 fail (new: hostel-scoped routing ×2).
+- Client: eslint clean, vitest 85 pass, `vite build` OK.
+- Dev API `/api/health` 200 (database up); unauthenticated `/api/manage/complaints` 401. No browser click-through.

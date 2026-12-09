@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { rethrowUnique } from '../../utils/dbErrors.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 import { requireFaculty, transferPending } from './outpass.approvals.js';
+import { assertHomeDepartment } from '../academic/academic.rules.js';
 import { auditConfig } from './outpass.audit.js';
 import { LEVELS, levelForRole } from './outpass.constants.js';
 import { currentPolicy } from './outpass.student.service.js';
@@ -47,7 +48,11 @@ export async function saveSchool(actor, id, input) {
     if (input.departmentIds) {
       const { rowCount } = await db.query('SELECT 1 FROM academic_departments WHERE id = ANY($1::int[]) AND deleted_at IS NULL', [input.departmentIds]);
       if (rowCount !== new Set(input.departmentIds).size) throw ApiError.validation(undefined, { departmentIds: 'One of the departments no longer exists' });
-      await db.query('UPDATE academic_departments SET school_id = NULL WHERE school_id = $1 AND id <> ALL($2::int[])', [row.id, input.departmentIds]);
+      // Every department belongs to a school: one can move to another school, not be left without one.
+      const { rows: dropped } = await db.query('SELECT name FROM academic_departments WHERE school_id = $1 AND deleted_at IS NULL AND id <> ALL($2::int[]) ORDER BY name', [row.id, input.departmentIds]);
+      if (dropped.length) {
+        throw ApiError.validation(`Every department must belong to a school. Move ${dropped.map((d) => d.name).join(', ')} to another school instead.`, { departmentIds: 'A department can only move to another school' });
+      }
       await db.query('UPDATE academic_departments SET school_id = $1 WHERE id = ANY($2::int[])', [row.id, input.departmentIds]);
       moved = await transferPending(db, actor, LEVELS[2]);
       moved += await transferPending(db, actor, LEVELS[3]);
@@ -81,8 +86,9 @@ const LIST_SQL = {
              FROM mentor_assignments a LEFT JOIN students s ON s.user_id = a.student_id LEFT JOIN users su ON su.id = a.student_id
              LEFT JOIN student_registry sr ON sr.id = a.registry_id LEFT JOIN academic_departments ad ON ad.id = a.department_id`,
   hod: `SELECT a.*, a.hod_id AS faculty_id, ad.name AS target, 'department' AS kind FROM hod_assignments a JOIN academic_departments ad ON ad.id = a.department_id`,
-  ad: `SELECT a.*, a.ad_id AS faculty_id, COALESCE(sc.name, 'University-wide') AS target, CASE WHEN a.school_id IS NULL THEN 'university' ELSE 'school' END AS kind
-         FROM ad_assignments a LEFT JOIN schools sc ON sc.id = a.school_id`,
+  ad: `SELECT a.*, a.ad_id AS faculty_id, COALESCE(dep.name, sc.name, 'University-wide') AS target,
+              CASE WHEN a.department_id IS NOT NULL THEN 'department' WHEN a.school_id IS NULL THEN 'university' ELSE 'school' END AS kind
+         FROM ad_assignments a LEFT JOIN schools sc ON sc.id = a.school_id LEFT JOIN academic_departments dep ON dep.id = a.department_id`,
   dean: `SELECT a.*, a.dean_id AS faculty_id, COALESCE(sc.name, 'University-wide') AS target, CASE WHEN a.school_id IS NULL THEN 'university' ELSE 'school' END AS kind
            FROM dean_assignments a LEFT JOIN schools sc ON sc.id = a.school_id`,
 };
@@ -113,7 +119,7 @@ export async function listAssignments(role, query) {
 }
 
 /** The target columns for a new assignment, checked to exist. */
-async function targetOf(db, role, input) {
+export async function targetOf(db, role, input) {
   const exists = async (sql, value, field, message) => {
     if (!(await db.query(sql, [value])).rowCount) throw ApiError.validation(undefined, { [field]: message });
   };
@@ -122,7 +128,18 @@ async function targetOf(db, role, input) {
     await department();
     return { department_id: input.departmentId };
   }
-  if (role === ROLES.DEAN || role === ROLES.AD) {
+  // An AD may cover single departments (which must already be in a school), a school, or the whole university.
+  if (role === ROLES.AD && input.departmentId) {
+    const { rows } = await db.query('SELECT school_id FROM academic_departments WHERE id = $1 AND deleted_at IS NULL', [input.departmentId]);
+    if (!rows[0]) throw ApiError.validation(undefined, { departmentId: 'Choose a department' });
+    if (!rows[0].school_id) throw ApiError.validation(undefined, { departmentId: 'Assign this department to a school first' });
+    return { school_id: null, department_id: input.departmentId };
+  }
+  if (role === ROLES.AD) {
+    if (input.schoolId) await exists('SELECT 1 FROM schools WHERE id = $1 AND deleted_at IS NULL', input.schoolId, 'schoolId', 'Choose a school');
+    return { school_id: input.schoolId ?? null, department_id: null };
+  }
+  if (role === ROLES.DEAN) {
     if (input.schoolId) await exists('SELECT 1 FROM schools WHERE id = $1 AND deleted_at IS NULL', input.schoolId, 'schoolId', 'Choose a school');
     return { school_id: input.schoolId ?? null };
   }
@@ -149,6 +166,7 @@ export async function assignTarget(db, actor, role, facultyId, target, { transfe
   const level = levelForRole(role);
   const table = TABLES[role];
   const faculty = await requireFaculty(db, facultyId, role, level.label);
+  await assertHomeDepartment(db, faculty, role, target);
   const keys = role === ROLES.MENTOR ? ['registry_id', 'student_id', 'department_id', 'academic_year', 'section'] : Object.keys(target);
   // One assignment change at a time per level, so the "current holder" can't change underneath.
   await db.query('SELECT pg_advisory_xact_lock(74201008, $1)', [level.level]);
@@ -186,7 +204,7 @@ async function activeAssignment(db, role, id) {
 export const changeAssignment = (actor, role, id, { facultyId, transferPending: transfer }) =>
   withTransaction(async (db) => {
     const row = await activeAssignment(db, role, id);
-    const keys = { mentor: ['registry_id', 'student_id', 'department_id', 'academic_year', 'section'], hod: ['department_id'], ad: ['school_id'], dean: ['school_id'] }[role];
+    const keys = { mentor: ['registry_id', 'student_id', 'department_id', 'academic_year', 'section'], hod: ['department_id'], ad: ['school_id', 'department_id'], dean: ['school_id'] }[role];
     return assignTarget(db, actor, role, facultyId, Object.fromEntries(keys.map((key) => [key, row[key]])), { transfer });
   });
 

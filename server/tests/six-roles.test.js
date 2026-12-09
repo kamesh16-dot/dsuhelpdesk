@@ -481,3 +481,59 @@ describe('Edge cases from the test plan', () => {
     await api.post('admin', `/api/admin/users/${wardenId}/status`, { isActive: true });
   });
 });
+
+describe('Hostel-scoped complaint routing', () => {
+  const managerId = (code) => userId('SELECT user_id FROM management_staff WHERE employee_code = $1', code);
+  const hostelId = async (code) => (await pool.query('SELECT id FROM hostels WHERE code = $1', [code])).rows[0].id;
+  const electrical = () => pick('Electrical', 'Light not working');
+
+  it('a supervisor limited to the Boys Hostel never receives a Girls Hostel complaint', async () => {
+    const supMaint = await managerId('SUP-MNT');
+    const abh = await hostelId('ABH');
+    const saved = await api.patch('admin', `/api/admin/users/${supMaint}`, { hostelScopes: [{ hostelId: abh }] });
+    assert.equal(saved.status, 200);
+    const lookups = (await api.get('admin', '/api/admin/complaints/lookups')).body.data;
+    const listed = lookups.supervisors.find((s) => s.id === supMaint);
+    // Attach the plumber to the Boys Hostel for this test.
+    await pool.query(`UPDATE maintenance_staff SET hostel_id = $1 WHERE staff_code = 'STF-P01'`, [abh]);
+    const staffList = (await api.get('admin', '/api/admin/complaints/lookups')).body.data.staff;
+    assert.equal(staffList.find((m) => m.staffCode === 'STF-P01')?.hostel?.name, 'Aravali Boys Hostel');
+    assert.deepEqual(listed.hostelScopes.map((s) => s.hostelId), [abh]);
+
+    // Priya lives in the Girls Hostel (NGH): the Boys-only default supervisor is skipped.
+    const { category, problem } = electrical();
+    const res = await submit('student', { categoryId: category.id, problemId: problem.id, priority: 'low', description: 'Fan light off' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.data.supervisor, null);
+    const own = (await api.get('supMaint', '/api/manage/complaints?pageSize=100')).body.data.map((c) => c.id);
+    assert.ok(!own.includes(res.body.data.id), 'the Boys Hostel supervisor cannot see it');
+
+    const forward = await api.post('admin', `/api/manage/complaints/${res.body.data.id}/forward`, { supervisorId: supMaint });
+    assert.equal(forward.status, 422);
+    assert.match(forward.body.error.message, /hostel/);
+
+    // Boys Hostel maintenance staff can't be put on a Girls Hostel complaint either.
+    const assign = await api.post('admin', `/api/manage/complaints/${res.body.data.id}/assign`, { staffId: await staffId('STF-P01') });
+    assert.equal(assign.status, 422);
+    assert.match(assign.body.error.message, /another hostel/);
+    await pool.query(`UPDATE maintenance_staff SET hostel_id = NULL WHERE staff_code = 'STF-P01'`);
+  });
+
+  it('falls back to the one supervisor who covers both the department and the hostel', async () => {
+    const supSvc = await managerId('SUP-SVC');
+    const ngh = await hostelId('NGH');
+    const elec = (await pool.query(`SELECT id FROM departments WHERE code = 'ELEC'`)).rows[0].id;
+    await pool.query('INSERT INTO management_department_scopes (user_id, department_id) VALUES ($1, $2)', [supSvc, elec]);
+    await pool.query('INSERT INTO management_hostel_scopes (user_id, hostel_id) VALUES ($1, $2)', [supSvc, ngh]);
+    try {
+      const { category, problem } = electrical();
+      const res = await submit('student', { categoryId: category.id, problemId: problem.id, priority: 'low', description: 'Tube light flickers' });
+      assert.equal(res.status, 201);
+      assert.equal(res.body.data.supervisor.fullName, 'M. Joseph');
+    } finally {
+      await pool.query('DELETE FROM management_department_scopes WHERE user_id = $1 AND department_id = $2', [supSvc, elec]);
+      await pool.query('DELETE FROM management_hostel_scopes WHERE user_id = $1', [supSvc]);
+      await api.patch('admin', `/api/admin/users/${await managerId('SUP-MNT')}`, { hostelScopes: [] });
+    }
+  });
+});

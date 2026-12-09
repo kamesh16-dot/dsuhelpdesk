@@ -2,7 +2,7 @@
 
 Working context for anyone continuing this project, human or AI. It holds the conventions, invariants and pitfalls that you can't see from one file. For *what* is built, see [PROGRESS.md](PROGRESS.md); for setup, see [README.md](README.md); for the schema, see [docs/DATABASE.md](docs/DATABASE.md).
 
-_Last updated: 2026-12-08 (DSU GatePass)_
+_Last updated: 2026-12-09 (academic hierarchy)_
 
 ## What this is
 **DSU Help Desk** (Hostel Help & Maintenance Desk) is for Dhanalakshmi Srinivasan University hostels. Students report problems; wardens, the estate manager and supervisors manage them; maintenance staff fix them; admins (hostel coordinators) oversee everything. There are six portals in one React app: `/student`, `/staff`, `/admin`, `/warden`, `/estate` and `/supervisor`. The last four share one complaint console (see below).
@@ -111,3 +111,25 @@ Labels: `reviewed` = "Under Review", `admin_review` = "Pending Verification", `v
 
 ## Decision 2026-12-09: warden approves
 The Hostel Warden is now the final (4th) outpass approver (migration 009). This reverses the earlier "warden is informed only" decision. See docs/outpass/MEMORY.md.
+
+## Academic hierarchy (migration 011)
+- Students keep the `department` text (identity checks, legacy code) **and** `department_id`; the `sync_student_academics` trigger keeps the text, department, year, section, programme and batch consistent with a class. Do not write only one of the two.
+- `link_department_students` links students whose department name matches a department created later.
+- AD resolution: department assignment > school > university. Dean: school > university. Both come from the `department_authorities` view. Change that view, not the queries that use it.
+- `management_staff.academic_department_id` (mentor and HOD only) is the home department; `academic.rules.js` refuses assignments outside it. Tests that move MEN-IT to CSE must clear it first.
+- Import: `rollNumberIsRegisterNumber` (default true) maps roll-number headers to `register_number`; when false they map to `roll_number`.
+- Audit action names must match `^[a-z_.]{2,80}$`. Entity slugs such as `academic-years` become `academic_years`.
+
+## Academic Management (migration 012)
+- Programmes belong to a **school**; `department_programmes` lists the departments that offer them. Never filter programmes by `departmentId` (gone) — use `departmentIds.includes(id)`.
+- A class FK `(department_id, programme_id)` references `department_programmes`, so a department can't stop offering a programme a class uses (409).
+- Academic session (`academic_years`, e.g. 2026-27) ≠ year of study (`student_years`, 1–6) ≠ batch (2023-2027).
+- Allocation/promotion students are `{ kind: 'account' | 'roster', id }` — account = user id, roster = registry id (same as directory rows).
+- Promotion: `runPromotion` recomputes the plan; a changed selection → 409 `PROMOTION_STALE`. Graduated accounts get `academic_status='graduated'`; unregistered roster rows are archived (`is_active = FALSE`).
+- Schools are saved via `/admin/schools`, departments via `/admin/academic-departments`; `/admin/academic/schools|departments` is list-only.
+- Server tests must run via `npm test` (or `--import ./tests/setup-env.js`); a bare `node --test` targets the dev DB and is refused by the test helper.
+- Class mentor = the mentor assignment on (department, year, section) of the class; a class without a section shares the year-wide mentor. Two active classes with the same department/year/section share one mentor (unique index on mentor_assignments).
+- Class import: `student_import_sessions.defaults` holds field values (keys = import field keys: department, academic_year, section, class, course, batch, school); `checkMapping(..., provided)` treats them as mapped; class names may repeat, so `target_class_id` wins in class resolution.
+- Decision 2026-12-09 (user): **class = section**. A class's `section` is required and is its code; `academic_classes.name` defaults to it (`classNameFor`: one-character codes become "Section X"). The `sections` table stays (FKs from students, classes, mentor assignments) but is filled by saving classes, not managed on its own.
+- Decision 2026-12-09 (user): staff accounts may share an email (migration 014 dropped `users_email_key`; `users_student_email_key` keeps students unique). `findLoginCandidate` refuses an email that matches more than one account — those users sign in and reset passwords by employee ID. Report recipients with a shared email get the widest view among their accounts.
+- Hostel isolation of complaints: `routing.js` `coversPlace(hostel_scopes, {hostelId, blockId})`; supervisors with no hostel scopes cover all hostels; `assign` checks `maintenance_staff.hostel_id/block_id` (null = all). `access/scope.js` still scopes supervisors by `supervisor_id` only, so routing is what keeps them in their hostel.

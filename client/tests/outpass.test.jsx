@@ -51,7 +51,9 @@ describe('portals', () => {
   it('wardens get the final-approval modules, and nobody gets gate or overdue pages', () => {
     expect(labels('warden')).toEqual(expect.arrayContaining(['Warden Dashboard', 'Student Management', 'Outpass Requests', 'Approved Outpasses', 'Rejected Outpasses', 'Hostel Complaints', 'Notifications', 'My Profile']));
     const all = Object.keys(NAVIGATION).flatMap(labels);
-    expect(all.filter((label) => /overdue|extension|gate|scanner|location|outside|entry|movement/i.test(label))).toEqual([]);
+    expect(all).not.toContain('Warden Notifications');
+    expect(all).not.toContain('Academic Hierarchy');
+    expect(all.filter((label) => /\b(overdue|extension|gate|scanner|location|outside|entry|movement)/i.test(label))).toEqual([]);
   });
 });
 

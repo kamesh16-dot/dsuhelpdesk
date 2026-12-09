@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Download, FileSpreadsheet, History, RotateCcw, Undo2, Upload, X } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import Alert from '@/components/ui/Alert.jsx';
@@ -59,6 +59,10 @@ function Stepper({ current }) {
 export default function StudentImportPage() {
   const { id } = useParams();
   useDocumentTitle('Import students');
+  // ?classId=… imports every row into that class (from Academic Management → class page).
+  const [search] = useSearchParams();
+  const classId = search.get('classId');
+  const targetClass = useAsync((signal) => (classId && !id ? adminApi.academic.classDetail(classId, { signal }) : Promise.resolve(null)), [classId, id]);
   const { base } = useConsole();
   const navigate = useNavigate();
   const fields = useAsync((signal) => adminApi.imports.fields({ signal }), []);
@@ -91,7 +95,7 @@ export default function StudentImportPage() {
         </div>
       )} />
   );
-  if (!id) return <>{header}<Stepper current={0} /><UploadStep settings={settings.data} onUploaded={(s) => { setSession(s); navigate(`${base}/students/imports/${s.id}`, { replace: true }); }} /></>;
+  if (!id) return <>{header}<Stepper current={0} /><UploadStep settings={settings.data} targetClass={targetClass.data} onUploaded={(s) => { setSession(s); navigate(`${base}/students/imports/${s.id}`, { replace: true }); }} /></>;
   if ((loaded.loading && !current) || fields.loading) return <PageLoader />;
   if (loaded.error && !current) return <>{header}<ErrorState message={getErrorMessage(loaded.error)} onRetry={loaded.reload} /></>;
 
@@ -123,6 +127,7 @@ function SessionBar({ session }) {
       <span className="flex items-center gap-1.5 font-medium text-slate-900"><FileSpreadsheet className="size-4 text-emerald-600" />{session.fileName}</span>
       <span>{session.fileType?.toUpperCase()} · {mb(session.fileSize)}</span>
       {session.sheetName && <span>Sheet “{session.sheetName}”, header row {session.headerRow}</span>}
+      {session.targetClass && <Badge tone="indigo">Into class {session.targetClass.name}</Badge>}
       <Badge tone={IMPORT_STATUS[session.status]?.tone}>{IMPORT_STATUS[session.status]?.label ?? session.status}</Badge>
       {session.summary?.rollback && <Badge tone="slate">Rolled back</Badge>}
       {!FINAL.includes(session.status) && session.expiresAt && <span className="text-xs text-slate-500">Session expires {formatDateTime(session.expiresAt)}</span>}
@@ -130,7 +135,7 @@ function SessionBar({ session }) {
   );
 }
 
-function UploadStep({ settings, onUploaded }) {
+function UploadStep({ settings, targetClass, onUploaded }) {
   const toast = useToast();
   const inputRef = useRef(null);
   const [file, setFile] = useState(null);
@@ -150,7 +155,7 @@ function UploadStep({ settings, onUploaded }) {
     setProgress(0);
     setError('');
     try {
-      const s = await adminApi.imports.upload(file, (e) => e.total && setProgress(Math.round((e.loaded / e.total) * 100)));
+      const s = await adminApi.imports.upload(file, (e) => e.total && setProgress(Math.round((e.loaded / e.total) * 100)), targetClass?.id);
       toast.success('File uploaded. Check the column mapping.');
       onUploaded(s);
     } catch (err) {
@@ -165,6 +170,13 @@ function UploadStep({ settings, onUploaded }) {
       <Card className="lg:col-span-2">
         <CardBody className="space-y-4">
           {error && <Alert tone="error">{error}</Alert>}
+          {targetClass && (
+            <Alert tone="info">
+              Importing into class <strong>{targetClass.name}</strong> ({[targetClass.department.name, targetClass.programme?.name, `Year ${targetClass.studentYear}`, targetClass.section && `Section ${targetClass.section}`].filter(Boolean).join(' · ')}).
+              The sheet only needs name, register number, email and phone; empty department, programme, batch, year, section and class cells are filled in from the class.
+              Add Hostel, Block, Floor and Room number columns too: only students with a hostel room can apply for an outpass.
+            </Alert>
+          )}
           <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); choose(e.dataTransfer.files?.[0]); }}

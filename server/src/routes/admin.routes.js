@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { academicAdminRouter } from '../modules/academic/academic.routes.js';
 import adminsRoutes from '../modules/admins/admins.routes.js';
 import insightsRoutes from '../modules/admin-insights/insights.routes.js';
 import categoriesRoutes from '../modules/categories/categories.admin.routes.js';
@@ -19,6 +20,7 @@ import studentsAdminRoutes from '../modules/students/students.admin.routes.js';
 const router = Router();
 
 router.use('/admins', adminsRoutes);
+router.use(academicAdminRouter); // /academic/:entity (programmes, academic-years, batches, sections, classes), /academic/options, /academic-hierarchy
 router.use('/complaints', complaintsRoutes);
 router.use('/staff', staffRoutes);
 router.use('/monthly-reports', monthlyReportsRoutes);

@@ -114,11 +114,11 @@ export async function forward(actor, complaintId, { departmentId, supervisorId, 
     let supervisor = null;
     let nextSupervisorId = complaint.supervisor_id;
     if (supervisorId) {
-      supervisor = await routing.requireSupervisorFor(supervisorId, targetDepartmentId, db);
+      supervisor = await routing.requireSupervisorFor(supervisorId, targetDepartmentId, db, routing.placeOf(complaint));
       nextSupervisorId = supervisor.id;
     } else if (departmentChanged) {
       supervisor =
-        (await routing.defaultSupervisorFor(department, db)) ?? (await routing.currentSupervisorFor(complaint, targetDepartmentId, db));
+        (await routing.defaultSupervisorFor(department, db, routing.placeOf(complaint))) ?? (await routing.currentSupervisorFor(complaint, targetDepartmentId, db));
       nextSupervisorId = supervisor?.id ?? null;
     }
     const supervisorChanged = nextSupervisorId !== complaint.supervisor_id;
@@ -198,6 +198,17 @@ export async function assign(actor, complaintId, { staffId, note }) {
     if (actor.role === ROLES.SUPERVISOR && complaint.department_id && staff.department_id && staff.department_id !== complaint.department_id) {
       throw ApiError.validation('That staff member works in another department.', {
         staffId: 'Choose a staff member from this complaint’s department',
+      });
+    }
+    // Hostel-level access: staff attached to a hostel (or block) only work on complaints from there.
+    if (staff.hostel_id && complaint.hostel_id && Number(staff.hostel_id) !== Number(complaint.hostel_id)) {
+      throw ApiError.validation('That staff member works in another hostel.', {
+        staffId: 'Choose a staff member from this complaint’s hostel',
+      });
+    }
+    if (staff.block_id && complaint.block_id && Number(staff.block_id) !== Number(complaint.block_id)) {
+      throw ApiError.validation('That staff member works in another block.', {
+        staffId: 'Choose a staff member from this complaint’s block',
       });
     }
     if (open && open.staff_id === staffId && ['assigned', 'accepted', 'in_progress'].includes(complaint.status)) {

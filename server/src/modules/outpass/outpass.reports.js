@@ -286,8 +286,10 @@ export function completedPeriod(frequency, at) {
 
 /** Whose view a recipient gets: faculty and wardens their own, administrators and approved recipients everything. */
 async function recipientViewer(email, db = pool) {
-  const { rows } = await db.query('SELECT id, role FROM users WHERE email = $1 AND is_active AND deleted_at IS NULL', [email]);
-  if (rows[0]) return EVERYONE.includes(rows[0].role) ? loadViewer(rows[0]) : null;
+  // Staff may share an email: the account with the widest view decides (its owner can sign in to all of them).
+  const { rows } = await db.query('SELECT id, role FROM users WHERE email = $1 AND is_active AND deleted_at IS NULL ORDER BY id', [email]);
+  const user = rows.find((r) => r.role === ADMIN) ?? rows.find((r) => EVERYONE.includes(r.role)) ?? rows[0];
+  if (user) return EVERYONE.includes(user.role) ? loadViewer(user) : null;
   const { rowCount } = await db.query('SELECT 1 FROM report_recipients WHERE email = $1 AND is_active AND deleted_at IS NULL', [email]);
   return rowCount ? { id: null, role: ADMIN, scope: null } : null;
 }

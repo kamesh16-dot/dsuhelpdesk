@@ -65,7 +65,9 @@ router.get('/', validate({ query: z.object({ ...paginationSchema, status: z.stri
   sendSuccess(res, items, { meta });
 });
 router.post('/', studentImportLimiter, receiveFile, async (req, res) => {
-  sendCreated(res, await service.createSession(actorFrom(req), req.file), { message: 'File uploaded. Check the column mapping.' });
+  // Optional: import every row into one class (multipart field classId).
+  const classId = req.body?.classId ? z.coerce.number().int().positive().parse(req.body.classId) : null;
+  sendCreated(res, await service.createSession(actorFrom(req), req.file, { classId }), { message: 'File uploaded. Check the column mapping.' });
 });
 
 router.get('/:id', validate({ params: idParams }), async (req, res) => sendSuccess(res, await service.getSession(sid(req))));

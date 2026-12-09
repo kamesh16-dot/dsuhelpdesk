@@ -3,12 +3,14 @@ import { pool } from '../../config/db.js';
 /**
  * Resolve a sign-in identifier: email, student register number, staff ID, admin
  * code or management employee ID (warden / estate manager / supervisor).
- * Email matches take precedence if an identifier is somehow ambiguous.
+ * An email wins when exactly one account has it. Staff accounts may share an email;
+ * then the email identifies nobody (never guess between accounts) and they sign in by ID.
  */
 export async function findLoginCandidate(identifier, db = pool) {
   const { rows } = await db.query(
     `SELECT u.id, u.role, u.full_name, u.email, u.password_hash, u.is_active, u.locked_until,
-            (SELECT s.account_status FROM students s WHERE s.user_id = u.id) AS student_account_status
+            (SELECT s.account_status FROM students s WHERE s.user_id = u.id) AS student_account_status,
+            u.email = lower($1) AS by_email
        FROM users u
       WHERE u.deleted_at IS NULL
         AND (
@@ -18,11 +20,15 @@ export async function findLoginCandidate(identifier, db = pool) {
            OR u.id = (SELECT a.user_id FROM admins a WHERE a.admin_code = upper($1))
            OR u.id = (SELECT m.user_id FROM management_staff m WHERE m.employee_code = upper($1))
         )
-      ORDER BY (u.email = lower($1)) DESC
-      LIMIT 1`,
+      ORDER BY (u.email = lower($1)) DESC, u.id
+      LIMIT 6`,
     [identifier],
   );
-  return rows[0] ?? null;
+  const byEmail = rows.filter((r) => r.by_email);
+  const pick = byEmail.length === 1 ? byEmail[0] : rows.find((r) => !r.by_email);
+  if (!pick) return null;
+  const { by_email: _byEmail, ...candidate } = pick;
+  return candidate;
 }
 
 /**

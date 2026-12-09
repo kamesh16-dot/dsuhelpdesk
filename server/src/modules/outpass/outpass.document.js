@@ -81,7 +81,7 @@ export function renderOutpassPdf(o, approvals, { reference, generatedAt, waterma
     grid([
       ['Name', s.studentName], ['Roll number', s.registerNumber],
       ['Department', s.department], ['Year / Section', `${s.academicYear ?? '-'} / ${s.section ?? '-'}`],
-      ['Hostel', `${s.hostelName}, ${s.blockName}`], ['Room', s.roomNumber],
+      ['Hostel', `${s.hostelName}, ${s.blockName}`], ['Room', s.floorLabel ? `${s.roomNumber} (${s.floorLabel})` : s.roomNumber],
       ['Phone', s.mobile], ['Emergency contact', o.emergency_contact],
     ]);
     section('Outpass details');

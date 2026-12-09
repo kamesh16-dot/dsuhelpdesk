@@ -3,6 +3,8 @@ import { ApiError } from '../../utils/ApiError.js';
 import { likePattern, pageMeta, pagination } from '../../utils/request.js';
 import { localSql } from '../../utils/time.js';
 import { studentScopeSql } from '../access/scope.js';
+import { academicOptions } from '../academic/academic.service.js';
+import { followClassMentor } from '../academic/academic.mentors.js';
 import { recordAdminAction } from '../audit/audit.service.js';
 import { NORMALISERS, textCell } from '../student-import/import.normalize.js';
 import { deptKey, resolveDepartment, ROSTER_UNREGISTERED } from '../student-import/import.validate.js';
@@ -33,19 +35,43 @@ export const DIRECTORY_CTE = `
            s.academic_status, s.account_status, u.last_login_at, u.created_at, s.bed_number, s.verified_at,
            CASE WHEN sr.source IN ('manual', 'excel') THEN sr.source ELSE 'qr' END AS source, TRUE AS registered,
            ${ROOM_COLUMNS},
-           (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count
+           (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count,
+           s.roll_number, s.department_id, sch.id AS school_id, sch.name AS school_name, s.programme_id, prg.name AS programme_name,
+           s.batch_id, s.class_id, cls.name AS class_name, s.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name
       FROM students s
       JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
       LEFT JOIN student_registry sr ON sr.id = s.registry_id OR (s.registry_id IS NULL AND sr.register_number = s.register_number)
       LEFT JOIN room_assignments ra ON ra.student_id = s.user_id AND ra.vacated_at IS NULL
       ${ROOM_JOINS('ra.room_id')}
+      LEFT JOIN academic_departments dep ON dep.id = s.department_id
+      LEFT JOIN schools sch ON sch.id = dep.school_id
+      LEFT JOIN programmes prg ON prg.id = s.programme_id
+      LEFT JOIN academic_classes cls ON cls.id = s.class_id
+      LEFT JOIN LATERAL (
+        SELECT ma.mentor_id FROM mentor_assignments ma
+         WHERE ma.ended_at IS NULL AND (ma.student_id = s.user_id OR ma.registry_id = sr.id
+            OR (ma.department_id = s.department_id AND ma.academic_year = s.academic_year AND (ma.section IS NULL OR ma.section = s.section)))
+         ORDER BY (ma.department_id IS NULL) DESC, ma.section NULLS LAST, ma.id DESC LIMIT 1) mt ON TRUE
+      LEFT JOIN users mu ON mu.id = mt.mentor_id
     UNION ALL
     SELECT 'roster', sr.id, sr.id, sr.full_name, sr.register_number, sr.email, sr.mobile, sr.alternate_mobile, sr.department,
            sr.academic_year, sr.course, sr.batch, sr.section, sr.admission_date, sr.expected_graduation_date, NULL,
            CASE WHEN sr.is_active THEN 'awaiting_registration' ELSE 'inactive' END, NULL, sr.created_at, sr.bed_number, NULL,
-           sr.source, FALSE, ${ROOM_COLUMNS}, 0
+           sr.source, FALSE, ${ROOM_COLUMNS}, 0,
+           sr.roll_number, sr.department_id, sch.id AS school_id, sch.name AS school_name, sr.programme_id, prg.name AS programme_name,
+           sr.batch_id, sr.class_id, cls.name AS class_name, sr.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name
       FROM student_registry sr
       ${ROOM_JOINS('sr.allocated_room_id')}
+      LEFT JOIN academic_departments dep ON dep.id = sr.department_id
+      LEFT JOIN schools sch ON sch.id = dep.school_id
+      LEFT JOIN programmes prg ON prg.id = sr.programme_id
+      LEFT JOIN academic_classes cls ON cls.id = sr.class_id
+      LEFT JOIN LATERAL (
+        SELECT ma.mentor_id FROM mentor_assignments ma
+         WHERE ma.ended_at IS NULL AND (ma.student_id = NULL::int OR ma.registry_id = sr.id
+            OR (ma.department_id = sr.department_id AND ma.academic_year = sr.academic_year AND (ma.section IS NULL OR ma.section = sr.section)))
+         ORDER BY (ma.department_id IS NULL) DESC, ma.section NULLS LAST, ma.id DESC LIMIT 1) mt ON TRUE
+      LEFT JOIN users mu ON mu.id = mt.mentor_id
      WHERE ${ROSTER_UNREGISTERED}
   )`;
 
@@ -80,6 +106,14 @@ export function toDirectoryDto(row) {
     source: row.source,
     bedNumber: row.bed_number,
     complaintCount: row.complaint_count,
+    rollNumber: row.roll_number,
+    departmentId: row.department_id,
+    school: row.school_id ? { id: row.school_id, name: row.school_name } : null,
+    programme: row.programme_id ? { id: row.programme_id, name: row.programme_name } : null,
+    batchId: row.batch_id,
+    class: row.class_id ? { id: row.class_id, name: row.class_name } : null,
+    academicYearId: row.academic_year_id,
+    mentor: row.mentor_id ? { id: row.mentor_id, name: row.mentor_name } : null,
     room: row.room_id
       ? {
           id: row.room_id,
@@ -100,7 +134,7 @@ export function directoryWhere(query, scope, add) {
   if (registration === 'pending') where.push("dir.kind = 'roster'");
   if (query.search) {
     const p = add(likePattern(query.search));
-    where.push(`(dir.full_name ILIKE ${p} OR dir.register_number ILIKE ${p} OR dir.email ILIKE ${p} OR dir.mobile ILIKE ${p} OR dir.room_number ILIKE ${p})`);
+    where.push(`(dir.full_name ILIKE ${p} OR dir.register_number ILIKE ${p} OR dir.roll_number ILIKE ${p} OR dir.email ILIKE ${p} OR dir.mobile ILIKE ${p} OR dir.room_number ILIKE ${p})`);
   }
   const eq = (col, value) => value !== undefined && value !== null && value !== '' && where.push(`dir.${col} = ${add(value)}`);
   eq('hostel_id', query.hostelId);
@@ -110,6 +144,15 @@ export function directoryWhere(query, scope, add) {
   eq('department', query.department);
   eq('academic_year', query.academicYear);
   eq('batch', query.batch);
+  eq('school_id', query.schoolId);
+  eq('department_id', query.departmentId);
+  eq('programme_id', query.programmeId);
+  eq('batch_id', query.batchId);
+  eq('class_id', query.classId);
+  eq('section', query.section);
+  eq('mentor_id', query.mentorId);
+  if (query.mentor === 'none') where.push('dir.mentor_id IS NULL');
+  if (query.classStatus === 'none') where.push('dir.class_id IS NULL');
   eq('account_status', query.accountStatus);
   eq('academic_status', query.academicStatus);
   eq('source', query.source);
@@ -177,6 +220,7 @@ export async function directorySummary(scope = { all: true }) {
 const FIELD_RULES = {
   fullName: ['name', 'Full name'],
   registerNumber: ['identifier', 'Register number'],
+  rollNumber: ['identifier', 'Roll number'],
   email: ['email', 'Email'],
   mobile: ['phone', 'Phone number'],
   alternateMobile: ['phone', 'Alternate phone'],
@@ -213,13 +257,52 @@ async function normaliseInput(input, { partial = false } = {}) {
       else out.department = d.department.name;
     }
   }
+  // Master-data links: the IDs are checked here; their relationships (programme and class of the
+  // student's department) are enforced by the database trigger and reported by rethrowAcademic.
+  const LINKS = {
+    departmentId: ['SELECT name FROM academic_departments WHERE id = $1 AND deleted_at IS NULL AND is_active', 'Choose an active department'],
+    programmeId: ['SELECT 1 FROM programmes WHERE id = $1 AND deleted_at IS NULL AND is_active', 'Choose an active programme'],
+    batchId: ['SELECT 1 FROM batches WHERE id = $1 AND deleted_at IS NULL AND is_active', 'Choose an active batch'],
+    classId: ['SELECT 1 FROM academic_classes WHERE id = $1 AND deleted_at IS NULL AND is_active', 'Choose an active class'],
+    academicYearId: ['SELECT 1 FROM academic_years WHERE id = $1 AND deleted_at IS NULL AND is_active', 'Choose an active academic year'],
+  };
+  for (const [key, [sql, message]] of Object.entries(LINKS)) {
+    if (input[key] === undefined) continue;
+    if (input[key] === null || input[key] === '') {
+      out[key] = null;
+      continue;
+    }
+    const { rows } = await pool.query(sql, [input[key]]);
+    if (!rows[0]) errors[key] = message;
+    else {
+      out[key] = Number(input[key]);
+      if (key === 'departmentId') out.department = rows[0].name;
+    }
+  }
+  if (out.section && !(await pool.query('SELECT 1 FROM sections WHERE code = $1 AND is_active', [out.section])).rowCount) {
+    errors.section = `Section ${out.section} is not in the section list`;
+  }
   for (const key of REQUIRED) {
+    if (key === 'department' && out.departmentId) continue;
     if ((!partial || input[key] !== undefined) && (out[key] === null || out[key] === undefined) && !errors[key]) {
       errors[key] = 'This field is required.';
     }
   }
   if (Object.keys(errors).length) throw ApiError.validation('Please correct the highlighted fields.', errors);
   return out;
+}
+
+/** Database relationship checks (trigger and unique indexes) as field errors. */
+export function rethrowAcademic(err) {
+  const fields = {
+    student_programme_department_check: ['programmeId', 'This programme belongs to another department'],
+    student_class_department_check: ['classId', 'This class belongs to another department. Change or clear the class first'],
+    students_roll_number_key: ['rollNumber', 'Another student has this roll number'],
+    student_registry_roll_number_key: ['rollNumber', 'Another student has this roll number'],
+    students_section_fk: ['section', 'This section is not in the section list'],
+    student_registry_section_fk: ['section', 'This section is not in the section list'],
+  }[err.constraint];
+  if (fields) throw ApiError.validation(fields[1], { [fields[0]]: fields[1] });
 }
 
 /** Lock a room and check it can take one more student (occupants + reservations, excluding `exceptRegistryId`). */
@@ -310,12 +393,15 @@ export async function createStudent(actor, input) {
     try {
       ({ rows } = await db.query(
         `INSERT INTO student_registry (register_number, full_name, department, academic_year, email, mobile, alternate_mobile, course, batch,
-                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, is_active, source, created_by, updated_by, section)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'manual',$15,$15,$16) RETURNING id`,
+                                       admission_date, expected_graduation_date, allocated_room_id, bed_number, is_active, source, created_by, updated_by, section,
+                                       roll_number, department_id, programme_id, batch_id, class_id, academic_year_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'manual',$15,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
         [v.registerNumber, v.fullName, v.department, v.academicYear, v.email, v.mobile, v.alternateMobile ?? null, v.course ?? null, v.batch ?? null,
-          v.admissionDate ?? null, v.expectedGraduationDate ?? null, input.roomId ?? null, v.bedNumber ?? null, input.accountStatus !== 'inactive', actor.id, v.section ?? null],
+          v.admissionDate ?? null, v.expectedGraduationDate ?? null, input.roomId ?? null, v.bedNumber ?? null, input.accountStatus !== 'inactive', actor.id, v.section ?? null,
+          v.rollNumber ?? null, v.departmentId ?? null, v.programmeId ?? null, v.batchId ?? null, v.classId ?? null, v.academicYearId ?? null],
       ));
     } catch (err) {
+      rethrowAcademic(err);
       if (err.code === '23505') throw ApiError.conflict('A student with this register number or email already exists.', 'DUPLICATE_STUDENT');
       throw err;
     }
@@ -332,6 +418,7 @@ const ROSTER_COLUMNS = {
   fullName: 'full_name', registerNumber: 'register_number', email: 'email', mobile: 'mobile', alternateMobile: 'alternate_mobile',
   department: 'department', academicYear: 'academic_year', course: 'course', batch: 'batch', section: 'section', admissionDate: 'admission_date',
   expectedGraduationDate: 'expected_graduation_date', bedNumber: 'bed_number',
+  rollNumber: 'roll_number', departmentId: 'department_id', programmeId: 'programme_id', batchId: 'batch_id', classId: 'class_id', academicYearId: 'academic_year_id',
 };
 
 export async function updateRosterStudent(actor, registryId, input) {
@@ -350,7 +437,13 @@ export async function updateRosterStudent(actor, registryId, input) {
     await db.query(
       `UPDATE student_registry SET ${sets.map(([c], i) => `${c} = $${i + 3}`).join(', ')}, updated_by = $2 WHERE id = $1`,
       [registryId, actor.id, ...sets.map(([, val]) => val)],
-    );
+    ).catch((err) => {
+      rethrowAcademic(err);
+      throw err;
+    });
+    // Placed in another class: the class mentor applies.
+    const newClass = sets.find(([c]) => c === 'class_id')?.[1];
+    if (newClass && newClass !== before.class_id) await followClassMentor(db, actor, { registryIds: [registryId] });
     await recordAdminAction(db, actor, {
       action: 'student.updated', entityType: 'student_registry', entityId: registryId, entityLabel: `${before.full_name} (${before.register_number})`,
       previous: Object.fromEntries(sets.map(([c]) => [c, before[c] ?? null])), next: Object.fromEntries(sets),
@@ -384,6 +477,8 @@ const ACCOUNT_COLUMNS = {
   alternateMobile: ['students', 'alternate_mobile'], department: ['students', 'department'], academicYear: ['students', 'academic_year'],
   course: ['students', 'course'], batch: ['students', 'batch'], section: ['students', 'section'], admissionDate: ['students', 'admission_date'],
   expectedGraduationDate: ['students', 'expected_graduation_date'], bedNumber: ['students', 'bed_number'],
+  rollNumber: ['students', 'roll_number'], departmentId: ['students', 'department_id'], programmeId: ['students', 'programme_id'], batchId: ['students', 'batch_id'],
+  classId: ['students', 'class_id'], academicYearId: ['students', 'academic_year_id'],
 };
 
 /** Edit a registered student's profile. The register number of an account never changes here. */
@@ -421,7 +516,10 @@ export async function updateAccountStudent(actor, userId, input) {
       [userId, ...sets.map(([, val]) => val)],
     );
     await update('users', 'id', users);
-    await update('students', 'user_id', students);
+    await Promise.resolve(update('students', 'user_id', students)).catch((err) => {
+      rethrowAcademic(err);
+      throw err;
+    });
     // Keep the linked roster entry in step, so records and identity checks agree.
     if (before.registry_id) {
       const roster = [...users, ...students].map(([c, val]) => [c, val]).filter(([c]) => Object.values(ROSTER_COLUMNS).includes(c));
@@ -429,9 +527,14 @@ export async function updateAccountStudent(actor, userId, input) {
         await db.query(
           `UPDATE student_registry SET ${roster.map(([c], i) => `${c} = $${i + 3}`).join(', ')}, updated_by = $2 WHERE id = $1`,
           [before.registry_id, actor.id, ...roster.map(([, val]) => val)],
-        );
+        ).catch((err) => {
+          rethrowAcademic(err);
+          throw err;
+        });
       }
     }
+    const newClass = students.find(([c]) => c === 'class_id')?.[1];
+    if (newClass && newClass !== before.class_id) await followClassMentor(db, actor, { accountIds: [userId], registryIds: [before.registry_id] });
     await recordAdminAction(db, actor, {
       action: 'student.updated', entityType: 'student', entityId: userId, entityLabel: `${before.full_name} (${before.register_number})`,
       previous: Object.fromEntries([...users, ...students].map(([c]) => [c, before[c] ?? null])),
@@ -444,13 +547,14 @@ export async function updateAccountStudent(actor, userId, input) {
 
 export async function formOptions() {
   const [departments, hostels, blocks, floors] = await Promise.all([
-    pool.query('SELECT id, name, code, aliases, is_active FROM academic_departments WHERE deleted_at IS NULL ORDER BY name'),
+    pool.query('SELECT id, name, code, aliases, is_active, school_id FROM academic_departments WHERE deleted_at IS NULL ORDER BY name'),
     pool.query('SELECT id, name, code FROM hostels WHERE deleted_at IS NULL AND is_active ORDER BY code'),
     pool.query('SELECT id, hostel_id, name, code FROM blocks WHERE deleted_at IS NULL AND is_active ORDER BY name'),
     pool.query('SELECT id, block_id, floor_number, label FROM floors WHERE deleted_at IS NULL AND is_active ORDER BY floor_number'),
   ]);
   return {
-    departments: departments.rows.map((d) => ({ id: d.id, name: d.name, code: d.code, aliases: d.aliases, isActive: d.is_active })),
+    ...(await academicOptions()),
+    departments: departments.rows.map((d) => ({ id: d.id, name: d.name, code: d.code, aliases: d.aliases, isActive: d.is_active, schoolId: d.school_id })),
     hostels: hostels.rows.map((h) => ({
       ...h,
       blocks: blocks.rows.filter((b) => b.hostel_id === h.id).map((b) => ({
@@ -484,7 +588,7 @@ const cleanAliases = (aliases = []) => [...new Set(aliases.map((a) => String(a).
 
 export async function saveAcademicDepartment(actor, id, input) {
   return withTransaction(async (db) => {
-    const { rows: all } = await db.query('SELECT id, name, code, aliases, is_active FROM academic_departments WHERE deleted_at IS NULL');
+    const { rows: all } = await db.query('SELECT id, name, code, aliases, is_active, school_id FROM academic_departments WHERE deleted_at IS NULL');
     const before = id ? all.find((d) => d.id === id) : null;
     if (id && !before) throw ApiError.notFound('Department not found.', 'DEPARTMENT_NOT_FOUND');
     const next = {
@@ -492,7 +596,13 @@ export async function saveAcademicDepartment(actor, id, input) {
       code: input.code === undefined ? before?.code ?? null : input.code ? input.code.trim().toUpperCase() : null,
       aliases: input.aliases === undefined ? before?.aliases ?? [] : cleanAliases(input.aliases),
       is_active: input.isActive ?? before?.is_active ?? true,
+      school_id: input.schoolId === undefined ? before?.school_id ?? null : input.schoolId,
     };
+    // Every department belongs to a school (the Dean and AD are resolved through it).
+    if (!next.school_id && (!before || input.schoolId !== undefined)) throw ApiError.validation('Choose the school this department belongs to.', { schoolId: 'Choose a school' });
+    if (next.school_id && !(await db.query('SELECT 1 FROM schools WHERE id = $1 AND deleted_at IS NULL', [next.school_id])).rowCount) {
+      throw ApiError.validation(undefined, { schoolId: 'Choose a school' });
+    }
     if (before && next.name !== before.name) {
       const { rows: used } = await db.query('SELECT 1 FROM student_registry WHERE department = $1 UNION ALL SELECT 1 FROM students WHERE department = $1 LIMIT 1', [before.name]);
       if (used.length) throw ApiError.conflict('Students already use this department name, so it cannot be renamed (it is part of identity verification). Add an alias instead.', 'DEPARTMENT_IN_USE');
@@ -507,13 +617,13 @@ export async function saveAcademicDepartment(actor, id, input) {
     let saved;
     try {
       saved = id
-        ? (await db.query('UPDATE academic_departments SET name = $2, code = $3, aliases = $4, is_active = $5 WHERE id = $1 RETURNING *', [id, next.name, next.code, next.aliases, next.is_active])).rows[0]
-        : (await db.query('INSERT INTO academic_departments (name, code, aliases, is_active) VALUES ($1, $2, $3, $4) RETURNING *', [next.name, next.code, next.aliases, next.is_active])).rows[0];
+        ? (await db.query('UPDATE academic_departments SET name = $2, code = $3, aliases = $4, is_active = $5, school_id = $6 WHERE id = $1 RETURNING *', [id, next.name, next.code, next.aliases, next.is_active, next.school_id])).rows[0]
+        : (await db.query('INSERT INTO academic_departments (name, code, aliases, is_active, school_id) VALUES ($1, $2, $3, $4, $5) RETURNING *', [next.name, next.code, next.aliases, next.is_active, next.school_id])).rows[0];
     } catch (err) {
       if (err.code === '23505') throw ApiError.conflict('A department with this name or code already exists.', 'DUPLICATE_DEPARTMENT');
       throw err;
     }
     await recordAdminAction(db, actor, { action: id ? 'academic_department.updated' : 'academic_department.created', entityType: 'academic_department', entityId: saved.id, entityLabel: saved.name, previous: before, next });
-    return { id: saved.id, name: saved.name, code: saved.code, aliases: saved.aliases, isActive: saved.is_active };
+    return { id: saved.id, name: saved.name, code: saved.code, aliases: saved.aliases, isActive: saved.is_active, schoolId: saved.school_id };
   });
 }

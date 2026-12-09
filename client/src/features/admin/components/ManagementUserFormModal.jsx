@@ -1,28 +1,75 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { adminApi } from '@/api/admin.api.js';
 import Button from '@/components/ui/Button.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Select from '@/components/ui/Select.jsx';
 import { MANAGED_ROLES, ROLE_META } from '@/constants/roles.js';
+import { useAsync } from '@/hooks/useAsync.js';
 import EntityFormModal from './EntityFormModal.jsx';
 
 const SCOPE_HINT = {
   admin: 'Admins see everything; no scope needed.',
   warden: 'Wardens see complaints and students only in these hostels (or blocks). With no hostel they see nothing.',
   estate_manager: 'Leave everything empty to oversee every department and hostel.',
-  supervisor: 'Supervisors receive complaints routed to these departments, and assign those departments’ staff.',
-  mentor: 'Choose the classes or students of this mentor under Faculty Assignments afterwards.',
-  hod: 'Choose the department of this HOD under Faculty Assignments afterwards.',
-  dean: 'Choose the school of this dean under Faculty Assignments afterwards.',
+  supervisor: 'Supervisors receive complaints routed to these departments, and assign those departments’ staff. Add hostels to limit them to complaints from those hostels (e.g. Boys Hostel only); leave hostels empty for every hostel.',
+  mentor: 'Choose the classes or students of this mentor under Faculty Assignments afterwards. With a home department, they can only mentor students of that department.',
+  hod: 'Saving makes this person the HOD of their home department (if that department already has an HOD, they are replaced and waiting applications move to this person). They can only head their home department.',
+  ad: 'Choose the school of this AD here, or single departments under Faculty Assignments afterwards.',
+  dean: 'Choose the school of this dean here. Other schools can be added under Faculty Assignments.',
 };
+
+/**
+ * Employee ID: a new account gets the next free ID of its role (e.g. MEN-004), which can be typed over.
+ * Changing the role replaces the generated ID, never one that was typed. "Generate" fetches a fresh one.
+ */
+function EmployeeCodeField({ role, value, onChange, error, editing }) {
+  const generated = useRef('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const generate = async (force) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { employeeCode } = await adminApi.users.nextEmployeeCode(role);
+      if (force || !value || value === generated.current) onChange(employeeCode);
+      generated.current = employeeCode;
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!editing) generate(false);
+    // Only a role change regenerates; typing must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, editing]);
+  const hint = failed ? 'Couldn’t generate an ID; type one, or leave it empty to have one assigned.' : editing ? 'Used to sign in, along with the email.' : 'Generated automatically; you can change it. Used to sign in, along with the email.';
+  return (
+    <FormField label="Employee ID" htmlFor="mu-code" required={editing} error={error} hint={hint}>
+      <div className="flex gap-2">
+        <Input id="mu-code" value={value} onChange={(event) => onChange(event.target.value)} placeholder="e.g. MEN-001" className="uppercase" />
+        <Button variant="secondary" leftIcon={RefreshCw} loading={busy} onClick={() => generate(true)} aria-label="Generate employee ID">Generate</Button>
+      </div>
+    </FormField>
+  );
+}
 
 /**
  * Create or edit a management account (including mentors, HODs and deans).
  * Hostel scopes apply to wardens (and optionally estate managers);
  * department scopes to supervisors and estate managers.
  */
-export default function ManagementUserFormModal({ open, user, defaultRole = 'warden', hostels = [], departments = [], onClose, onSubmit }) {
+export default function ManagementUserFormModal({ open, user, defaultRole = 'warden', fixedRole = false, hostels = [], departments = [], onClose, onSubmit }) {
   const editing = Boolean(user);
+  const academic = useAsync((signal) => adminApi.academic.options({ signal }), []);
+  const homeRole = (role) => role === 'mentor' || role === 'hod';
+  const schoolRole = (role) => homeRole(role) || role === 'ad' || role === 'dean';
+  // A dean's or AD's schools are assignments: set here when creating, changed under Faculty Assignments.
+  const assignedSchool = (role) => role === 'ad' || role === 'dean';
+  const schoolName = (id) => academic.data?.schools?.find((school) => school.id === id)?.name ?? 'School';
   const initialValues = {
     role: user?.role ?? defaultRole,
     fullName: user?.fullName ?? '',
@@ -32,28 +79,35 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
     designation: user?.designation ?? '',
     hostelScopes: (user?.hostelScopes ?? []).map((scope) => ({ hostelId: String(scope.hostelId), blockId: scope.blockId ? String(scope.blockId) : '' })),
     departmentIds: (user?.departments ?? []).map((department) => department.id),
+    academicDepartmentId: user?.academicDepartment?.id ? String(user.academicDepartment.id) : '',
+    schoolId: user?.schools?.[0]?.id ? String(user.schools[0].id) : '',
+    adDepartmentId: '',
   };
 
   const validate = (values) => {
     const errors = {};
     if (values.fullName.trim().length < 2) errors.fullName = 'Enter the full name';
     if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) errors.email = 'Enter a valid email address';
-    if (!/^[A-Za-z0-9-]{3,30}$/.test(values.employeeCode.trim())) errors.employeeCode = 'Use 3–30 letters, digits or dashes';
+    const code = values.employeeCode.trim();
+    if ((editing || code) && !/^[A-Za-z0-9-]{3,30}$/.test(code)) errors.employeeCode = 'Use 3–30 letters, digits or dashes';
     if (values.hostelScopes.some((scope) => !scope.hostelId)) errors.hostelScopes = 'Choose a hostel for every row, or remove the empty row';
     return errors;
   };
 
   const submit = (values) => {
-    const usesHostels = values.role === 'warden' || values.role === 'estate_manager';
+    const usesHostels = ['warden', 'estate_manager', 'supervisor'].includes(values.role);
     const usesDepartments = values.role === 'supervisor' || values.role === 'estate_manager';
     const body = {
       fullName: values.fullName.trim(),
       email: values.email.trim(),
       mobile: values.mobile.trim() || null,
-      employeeCode: values.employeeCode.trim(),
+      employeeCode: values.employeeCode.trim() || undefined,
       designation: values.designation.trim() || (editing ? null : undefined),
       hostelScopes: usesHostels ? values.hostelScopes.map((scope) => ({ hostelId: Number(scope.hostelId), blockId: scope.blockId ? Number(scope.blockId) : null })) : [],
       departmentIds: usesDepartments ? values.departmentIds : [],
+      ...(homeRole(values.role) && { academicDepartmentId: values.academicDepartmentId ? Number(values.academicDepartmentId) : null }),
+      ...(schoolRole(values.role) && !(editing && assignedSchool(values.role)) && values.schoolId && { schoolId: Number(values.schoolId) }),
+      ...(!editing && values.role === 'ad' && values.adDepartmentId && { adDepartmentId: Number(values.adDepartmentId) }),
     };
     if (!editing) body.role = values.role;
     return onSubmit(body);
@@ -64,7 +118,7 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
       open={open}
       onClose={onClose}
       size="lg"
-      title={editing ? `Edit ${user.fullName}` : 'Add management user'}
+      title={editing ? `Edit ${user.fullName}` : fixedRole ? `Add ${ROLE_META[defaultRole]?.label ?? 'user'}` : 'Add management user'}
       description={editing ? `${ROLE_META[user.role]?.label}. The role cannot be changed; create a new account instead.` : 'A temporary password is generated and shown once.'}
       initialValues={initialValues}
       validate={validate}
@@ -77,18 +131,18 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
         return (
           <div className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Role" htmlFor="mu-role" required error={errors.role}>
-                <Select
-                  id="mu-role"
-                  value={role}
-                  onChange={set('role')}
-                  disabled={editing}
-                  options={MANAGED_ROLES.map((value) => ({ value, label: ROLE_META[value].label }))}
-                />
-              </FormField>
-              <FormField label="Employee ID" htmlFor="mu-code" required error={errors.employeeCode} hint="Used to sign in, along with the email.">
-                <Input id="mu-code" value={values.employeeCode} onChange={set('employeeCode')} placeholder="e.g. WRD-ABH" className="uppercase" />
-              </FormField>
+              {/* A role page (Mentors, HODs…) already decides the role, and an account's role never changes. */}
+              {!editing && !fixedRole && (
+                <FormField label="Role" htmlFor="mu-role" required error={errors.role}>
+                  <Select
+                    id="mu-role"
+                    value={role}
+                    onChange={set('role')}
+                    options={MANAGED_ROLES.map((value) => ({ value, label: ROLE_META[value].label }))}
+                  />
+                </FormField>
+              )}
+              <EmployeeCodeField role={role} value={values.employeeCode} onChange={set('employeeCode')} error={errors.employeeCode} editing={editing} />
               <FormField label="Full name" htmlFor="mu-name" required error={errors.fullName}>
                 <Input id="mu-name" value={values.fullName} onChange={set('fullName')} />
               </FormField>
@@ -105,7 +159,56 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
 
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{SCOPE_HINT[role]}</p>
 
-            {(role === 'warden' || role === 'estate_manager') && (
+            {schoolRole(role) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {editing && assignedSchool(role) ? (
+                  <FormField label="School" hint="Change it under Faculty Assignments.">
+                    <p className="py-2 text-sm text-slate-800">{user.universityWide ? 'All schools' : user.schools?.map((school) => school.name).join(', ') || 'Not assigned'}</p>
+                  </FormField>
+                ) : (
+                  <FormField label="School" htmlFor="mu-schoolId" error={errors.schoolId}
+                    hint={role === 'dean' ? 'Replaces the school’s current Dean, if any.' : role === 'ad' ? 'With no department, replaces the school’s current AD, if any.' : 'Narrows the departments to choose from.'}>
+                    <Select id="mu-schoolId" value={values.schoolId} placeholder={assignedSchool(role) ? 'Assign later' : 'Any school'}
+                      onChange={(event) => {
+                        const schoolId = event.target.value;
+                        set('schoolId')(schoolId);
+                        const departmentsOf = (id) => academic.data?.departments?.find((d) => String(d.id) === id);
+                        const home = departmentsOf(values.academicDepartmentId);
+                        if (schoolId && home && String(home.schoolId) !== schoolId) set('academicDepartmentId')('');
+                        const adDepartment = departmentsOf(values.adDepartmentId);
+                        if (schoolId && adDepartment && String(adDepartment.schoolId) !== schoolId) set('adDepartmentId')('');
+                      }}
+                      options={(academic.data?.schools ?? []).filter((school) => school.isActive !== false).map((school) => ({ value: String(school.id), label: school.name }))} />
+                  </FormField>
+                )}
+                {role === 'ad' && !editing && (
+                  <FormField label="Department" htmlFor="mu-adDepartmentId" error={errors.adDepartmentId} hint="Optional. Leave empty to cover the whole school.">
+                    <Select id="mu-adDepartmentId" value={values.adDepartmentId} placeholder="Whole school"
+                      onChange={(event) => {
+                        set('adDepartmentId')(event.target.value);
+                        const department = academic.data?.departments?.find((d) => String(d.id) === event.target.value);
+                        if (department) set('schoolId')(String(department.schoolId));
+                      }}
+                      options={(academic.data?.departments ?? []).filter((d) => d.schoolId && (!values.schoolId || String(d.schoolId) === values.schoolId))
+                        .map((d) => ({ value: String(d.id), label: values.schoolId ? d.name : `${d.name} · ${schoolName(d.schoolId)}` }))} />
+                  </FormField>
+                )}
+                {homeRole(role) && (
+                  <FormField label="Home department" htmlFor="mu-academicDepartmentId" error={errors.academicDepartmentId} hint="The academic department this person belongs to.">
+                    <Select id="mu-academicDepartmentId" value={values.academicDepartmentId} placeholder="Not set"
+                      onChange={(event) => {
+                        set('academicDepartmentId')(event.target.value);
+                        const home = academic.data?.departments?.find((d) => String(d.id) === event.target.value);
+                        if (home) set('schoolId')(String(home.schoolId));
+                      }}
+                      options={(academic.data?.departments ?? []).filter((d) => d.schoolId && (!values.schoolId || String(d.schoolId) === values.schoolId))
+                        .map((d) => ({ value: String(d.id), label: values.schoolId ? d.name : `${d.name} · ${schoolName(d.schoolId)}` }))} />
+                  </FormField>
+                )}
+              </div>
+            )}
+
+            {['warden', 'estate_manager', 'supervisor'].includes(role) && (
               <FormField label="Hostel scope" error={errors.hostelScopes}>
                 <div className="space-y-2">
                   {values.hostelScopes.map((scope, index) => {

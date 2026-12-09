@@ -4,7 +4,7 @@ import { ROLL_NUMBER_ALIASES, TEMPLATE_COLUMNS } from './import.fields.js';
 import { XLSX } from './import.parse.js';
 import { ROSTER_UNREGISTERED } from './import.validate.js';
 
-const TEXT_FIELDS = new Set(['register_number', 'mobile', 'alternate_mobile', 'room_number', 'block', 'bed_number', 'batch', 'section', 'mentor', 'hod', 'dean', 'warden']);
+const TEXT_FIELDS = new Set(['register_number', 'mobile', 'alternate_mobile', 'room_number', 'block', 'bed_number', 'batch', 'section', 'mentor', 'hod', 'ad', 'dean', 'warden']);
 const SAMPLES = [
   ['Sample Student 1', '26CSE0001', 'student1@example.com', '9876543210', 'Computer Science and Engineering', 1, 'NGH', 'A', '101'],
   ['Sample Student 2', '26IT0002', 'student2@example.com', '9876543211', 'Information Technology', 1, 'ABH', 'A', '102'],
@@ -48,7 +48,8 @@ const INSTRUCTIONS = [
   [],
   ['Required columns', 'Student Name, Roll Number (the register number), Email, Phone Number, Department, Academic Year'],
   ['Room columns', 'Hostel Name, Block and Room Number together allocate a room. Leave all three empty if the student will choose a room when registering by QR code. Floor is optional and, if given, must match the room.'],
-  ['Optional columns', 'Floor, Bed Number, Alternate Phone, Course, Batch, Admission Date, Expected Graduation, Section, School, Mentor, HOD, Dean, Hostel Warden'],
+  ['Optional columns', 'Floor, Bed Number, Alternate Phone, Degree (programme), Batch, Admission Date, Expected Graduation, Section, Class, School, Mentor, HOD, AD, Dean, Hostel Warden'],
+  ['Academic columns', 'Degree must be a programme the department offers (see the "Programmes" sheet). Class must be one of the department\'s classes ("Classes" sheet) and agree with the year and section; it is set for new students only. Nothing new is created from the file.'],
   ['Outpass columns', 'Mentor: employee ID, email or exact name from the "Faculty" sheet; assigned to the student. Leave it empty to use the class mentor. School, HOD, Dean and Hostel Warden come from the assignments in the system; if you fill them in, they are checked and a mismatch is reported.'],
   ['Column order', 'Any order. Column names are recognised automatically (e.g. "Roll No", "Mail ID", "Mobile"). You can map columns manually after uploading.'],
   [],
@@ -70,7 +71,7 @@ const INSTRUCTIONS = [
 
 /** Build the downloadable .xlsx template, with reference sheets from the live database. */
 export async function buildTemplate({ withSamples }) {
-  const [hostels, blocks, rooms, departments, faculty] = await Promise.all([
+  const [hostels, blocks, rooms, departments, faculty, programmes, classes] = await Promise.all([
     pool.query('SELECT code, name, hostel_type FROM hostels WHERE deleted_at IS NULL AND is_active ORDER BY code'),
     pool.query('SELECT h.code AS hostel, b.name, b.code FROM blocks b JOIN hostels h ON h.id = b.hostel_id WHERE b.deleted_at IS NULL AND b.is_active AND h.deleted_at IS NULL AND h.is_active ORDER BY h.code, b.name'),
     pool.query(
@@ -84,7 +85,14 @@ export async function buildTemplate({ withSamples }) {
     pool.query(`SELECT d.name, d.code, d.aliases, s.name AS school FROM academic_departments d LEFT JOIN schools s ON s.id = d.school_id AND s.deleted_at IS NULL
                  WHERE d.deleted_at IS NULL AND d.is_active ORDER BY d.name`),
     pool.query(`SELECT m.role::text AS role, m.employee_code, u.full_name FROM management_staff m JOIN users u ON u.id = m.user_id
-                 WHERE m.role::text IN ('mentor', 'hod', 'dean', 'warden') AND u.is_active AND u.deleted_at IS NULL ORDER BY m.role, u.full_name`),
+                 WHERE m.role::text IN ('mentor', 'hod', 'ad', 'dean', 'warden') AND u.is_active AND u.deleted_at IS NULL ORDER BY m.role, u.full_name`),
+    pool.query(`SELECT p.name, p.code, s.name AS school, string_agg(d.name, ', ' ORDER BY d.name) AS departments
+                  FROM programmes p LEFT JOIN schools s ON s.id = p.school_id
+                  LEFT JOIN department_programmes dp ON dp.programme_id = p.id LEFT JOIN academic_departments d ON d.id = dp.department_id
+                 WHERE p.deleted_at IS NULL AND p.is_active GROUP BY p.id, s.name ORDER BY s.name, p.name`),
+    pool.query(`SELECT c.name, d.name AS department, c.student_year, c.section, b.label AS batch FROM academic_classes c
+                  JOIN academic_departments d ON d.id = c.department_id LEFT JOIN batches b ON b.id = c.batch_id
+                 WHERE c.deleted_at IS NULL AND c.is_active ORDER BY d.name, c.student_year, c.name`),
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, studentsSheet(withSamples), 'Students');
@@ -95,6 +103,8 @@ export async function buildTemplate({ withSamples }) {
     ...rooms.rows.map((r) => [r.hostel, r.block, r.floor_number, r.room_number, r.capacity, Math.max(0, Number(r.free))])], [12, 16, 8, 14, 10, 10]), 'Rooms');
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Department name', 'Code', 'Also accepted', 'School'],
     ...departments.rows.map((d) => [d.name, d.code ?? '', (d.aliases ?? []).join(', '), d.school ?? ''])], [44, 10, 40, 36]), 'Departments');
+  XLSX.utils.book_append_sheet(wb, sheetFromRows([['Degree programme', 'Code', 'School', 'Offered by'], ...programmes.rows.map((p) => [p.name, p.code ?? '', p.school ?? '', p.departments ?? ''])], [30, 10, 30, 60]), 'Programmes');
+  XLSX.utils.book_append_sheet(wb, sheetFromRows([['Class', 'Department', 'Year', 'Section', 'Batch'], ...classes.rows.map((c) => [c.name, c.department, c.student_year, c.section ?? '', c.batch ?? ''])], [20, 44, 8, 10, 12]), 'Classes');
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Role', 'Employee ID', 'Name'], ...faculty.rows.map((f) => [ROLE_LABELS[f.role], f.employee_code, f.full_name])], [22, 16, 36]), 'Faculty');
   XLSX.utils.book_append_sheet(wb, sheetFromRows([['Value', 'Accepted forms'],
     ...[1, 2, 3, 4, 5, 6].map((n) => [n, `${n}, ${['1st', '2nd', '3rd', '4th', '5th', '6th'][n - 1]} Year, ${['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'][n - 1]} Year, Year ${n}, ${['I', 'II', 'III', 'IV', 'V', 'VI'][n - 1]} Year`])], [8, 60]), 'Academic Years');

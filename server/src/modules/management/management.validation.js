@@ -33,6 +33,8 @@ const dateOrNull = z
   .optional();
 
 // ─── Management users ──────────────────────────────────────────────────────
+export const nextEmployeeCodeSchema = z.object({ role: z.enum(MANAGED, { error: 'Choose a role' }) });
+
 export const listUsersSchema = z.object({
   ...paginationSchema,
   role: z.enum(MANAGED).optional(),
@@ -47,11 +49,16 @@ export const createUserSchema = z.object({
   fullName: requiredText('the full name', 2, 120),
   email: emailSchema,
   mobile: mobileSchema.optional().nullable(),
-  employeeCode,
+  // Left empty, the next free ID of the role is generated (e.g. MEN-004).
+  employeeCode: employeeCode.optional(),
   designation: optionalText(120),
   password: passwordSchema.optional(),
   hostelScopes: hostelScopes.optional().default([]),
   departmentIds: departmentIds.optional().default([]),
+  academicDepartmentId: z.coerce.number().int().positive().nullable().optional(),
+  schoolId: z.coerce.number().int().positive().nullable().optional(),
+  // An AD can cover one department instead of the whole school.
+  adDepartmentId: z.coerce.number().int().positive().nullable().optional(),
 });
 
 export const updateUserSchema = z
@@ -63,6 +70,8 @@ export const updateUserSchema = z
     designation: patchText(120),
     hostelScopes: hostelScopes.optional(),
     departmentIds: departmentIds.optional(),
+    academicDepartmentId: z.coerce.number().int().positive().nullable().optional(),
+    schoolId: z.coerce.number().int().positive().nullable().optional(),
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), 'Nothing to update');
 
@@ -173,6 +182,8 @@ export const listStudentsSchema = z.object({
   department: z.string().trim().max(80).optional(),
   academicYear: z.coerce.number().int().min(1).max(6).optional(),
   batch: z.string().trim().max(40).optional(),
+  schoolId: optionalId, departmentId: optionalId, programmeId: optionalId, batchId: optionalId, classId: optionalId, mentorId: optionalId,
+  section: z.string().trim().toUpperCase().max(10).optional(), mentor: z.enum(['none']).optional(), classStatus: z.enum(['none']).optional(),
   source: z.enum(['qr', 'manual', 'excel', 'roster']).optional(),
   sort: z.enum(['name', 'register', 'department', 'year', 'hostel', 'room', 'created', 'lastLogin', 'complaints', 'graduation']).optional(),
   order: z.enum(['asc', 'desc']).optional(),

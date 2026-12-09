@@ -31,6 +31,8 @@ export const http = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
   timeout: 20_000,
+  // Lets API calls through ngrok's free-plan "visit site" warning page; ignored everywhere else.
+  headers: { 'ngrok-skip-browser-warning': '1' },
 });
 
 /**

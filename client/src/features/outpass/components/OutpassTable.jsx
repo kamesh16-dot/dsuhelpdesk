@@ -17,7 +17,7 @@ const COLUMNS = {
   reference: { key: 'reference', header: 'Outpass no.', primary: true, render: (row) => <span className="whitespace-nowrap font-mono text-xs font-semibold text-slate-900">{row.outpassNumber ?? 'Draft'}</span> },
   student: { key: 'student', header: 'Student', render: (row) => <StudentCell student={row.student} /> },
   department: { key: 'department', header: 'Department', render: (row) => <TwoLines top={row.student.department} bottom={yearSection(row.student)} /> },
-  hostel: { key: 'hostel', header: 'Hostel & room', render: (row) => <TwoLines top={row.student.hostel} bottom={row.student.room && `Room ${row.student.room}`} /> },
+  hostel: { key: 'hostel', header: 'Hostel & room', render: (row) => <TwoLines top={row.student.hostel} bottom={[row.student.floor, row.student.room && `Room ${row.student.room}`].filter(Boolean).join(' · ')} /> },
   type: { key: 'type', header: 'Type', render: (row) => row.type.name },
   destination: { key: 'destination', header: 'Destination', render: (row) => <span className="line-clamp-2 min-w-28">{row.destination}</span> },
   exit: { key: 'exit', header: 'Exit', render: (row) => <span className="whitespace-nowrap">{when(row.exitAt)}</span> },

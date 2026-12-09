@@ -32,7 +32,7 @@ const bySchool = (role) => role === 'dean' || role === 'ad';
 const HINT = {
   mentor: 'A mentor looks after a class, or single students. A single student’s own mentor comes before the class mentor, and a section before the whole year.',
   hod: 'One Head of Department for each academic department.',
-  ad: 'One AD for each school. A university-wide AD covers departments whose school has none.',
+  ad: 'An AD covers single departments, a school, or the whole university. A department’s own AD comes before the school’s, and the school’s before a university-wide one.',
   dean: 'One Dean for each school. A university-wide Dean covers departments whose school has none.',
 };
 
@@ -53,15 +53,16 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
         if (!values.facultyId) errors.facultyId = 'Choose a person';
         if (editing) return errors;
         if (bySchool(role) && values.scope === 'school' && !values.schoolId) errors.schoolId = 'Choose a school';
-        if (role === 'hod' && !values.departmentId) errors.departmentId = 'Choose a department';
-        if (role === 'mentor' && values.scope === 'student' && !values.registerNumber.trim()) errors.registerNumber = 'Enter the roll number';
+        if ((role === 'hod' || (role === 'ad' && values.scope === 'department')) && !values.departmentId) errors.departmentId = 'Choose a department';
+        if (role === 'mentor' && values.scope === 'student' && !values.registerNumber.trim()) errors.registerNumber = 'Enter the register number';
         if (role === 'mentor' && values.scope === 'class' && !values.departmentId) errors.departmentId = 'Choose a department';
         if (role === 'mentor' && values.scope === 'class' && !values.academicYear) errors.academicYear = 'Choose a year';
         return errors;
       }}
       onSubmit={async (values) => {
         const base = { facultyId: Number(values.facultyId), transferPending: values.transferPending };
-        const target = bySchool(role) ? (values.scope === 'school' ? { schoolId: Number(values.schoolId) } : {})
+        const target = role === 'ad' && values.scope === 'department' ? { departmentId: Number(values.departmentId) }
+          : bySchool(role) ? (values.scope === 'school' ? { schoolId: Number(values.schoolId) } : {})
           : role === 'hod' ? { departmentId: Number(values.departmentId) }
             : values.scope === 'student' ? { registerNumber: values.registerNumber.trim() }
               : { departmentId: Number(values.departmentId), academicYear: Number(values.academicYear), section: values.section.trim() || null };
@@ -79,13 +80,13 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
           {!editing && role !== 'hod' && (
             <FormField label="Responsible for" htmlFor="as-scope">
               <Select id="as-scope" value={values.scope} onChange={set('scope')}
-                options={bySchool(role) ? [{ value: 'school', label: 'One school' }, { value: 'university', label: 'The whole university' }] : [{ value: 'class', label: 'A class' }, { value: 'student', label: 'One student' }]} />
+                options={bySchool(role) ? [...(role === 'ad' ? [{ value: 'department', label: 'One department' }] : []), { value: 'school', label: 'One school' }, { value: 'university', label: 'The whole university' }] : [{ value: 'class', label: 'A class' }, { value: 'student', label: 'One student' }]} />
             </FormField>
           )}
           {!editing && bySchool(role) && values.scope === 'school' && (
             <FormField label="School" htmlFor="as-school" required error={errors.schoolId}><Select id="as-school" value={values.schoolId} onChange={set('schoolId')} placeholder="Choose a school" options={toOptions(schools?.schools)} /></FormField>
           )}
-          {!editing && (role === 'hod' || (role === 'mentor' && values.scope === 'class')) && (
+          {!editing && (role === 'hod' || (role === 'mentor' && values.scope === 'class') || (role === 'ad' && values.scope === 'department')) && (
             <FormField label="Department" htmlFor="as-department" required error={errors.departmentId}><Select id="as-department" value={values.departmentId} onChange={set('departmentId')} placeholder="Choose a department" options={toOptions(schools?.departments)} /></FormField>
           )}
           {!editing && role === 'mentor' && values.scope === 'class' && (
@@ -95,7 +96,7 @@ function AssignmentDialog({ role, assignment, faculty, schools, onClose, onSaved
             </div>
           )}
           {!editing && role === 'mentor' && values.scope === 'student' && (
-            <FormField label="Roll number" htmlFor="as-roll" required error={errors.registerNumber}><Input id="as-roll" value={values.registerNumber} onChange={set('registerNumber')} maxLength={30} className="uppercase" /></FormField>
+            <FormField label="Register number" htmlFor="as-roll" required error={errors.registerNumber}><Input id="as-roll" value={values.registerNumber} onChange={set('registerNumber')} maxLength={30} className="uppercase" /></FormField>
           )}
           <SwitchRow label="Move undecided applications to this person" checked={values.transferPending} onChange={set('transferPending')} />
         </>

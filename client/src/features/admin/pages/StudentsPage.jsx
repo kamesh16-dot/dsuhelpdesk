@@ -37,6 +37,7 @@ import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const FILTER_KEYS = [
   'search', 'registration', 'hostelId', 'blockId', 'floorId', 'roomId', 'roomStatus', 'department', 'academicYear', 'batch',
+  'schoolId', 'departmentId', 'programmeId', 'classId', 'mentorId',
   'accountStatus', 'academicStatus', 'source', 'lifecycle', 'sort', 'order',
 ];
 const OPTIONAL_COLUMNS = [
@@ -252,7 +253,12 @@ export default function StudentsPage() {
         <FilterSelect label="Room status" allLabel="With or without room" value={filters.roomStatus} onChange={(roomStatus) => update({ roomStatus })}
           options={[{ value: 'assigned', label: 'Has a room' }, { value: 'unassigned', label: 'No room' }]} />
         {isAdmin && (
-          <FilterSelect label="Department" value={filters.department} onChange={(department) => update({ department })} options={(options.data?.departments ?? []).map((d) => ({ value: d.name, label: d.name }))} />
+          <>
+            <FilterSelect label="School" value={filters.schoolId} onChange={(schoolId) => update({ schoolId })} options={(options.data?.schools ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+            <FilterSelect label="Department" value={filters.department} onChange={(department) => update({ department, departmentId: '' })} options={(options.data?.departments ?? []).map((d) => ({ value: d.name, label: d.name }))} />
+            <FilterSelect label="Programme" value={filters.programmeId} onChange={(programmeId) => update({ programmeId })} options={(options.data?.programmes ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+            <FilterSelect label="Class" allLabel="All classes" value={filters.classId} onChange={(classId) => update({ classId })} options={(options.data?.classes ?? []).map((x) => ({ value: String(x.id), label: x.name }))} />
+          </>
         )}
         <FilterSelect label="Year" allLabel="Any year" value={filters.academicYear} onChange={(academicYear) => update({ academicYear })} options={[1, 2, 3, 4, 5, 6].map((y) => ({ value: y, label: formatAcademicYear(y) }))} />
         <Input className="h-10 w-32" aria-label="Batch" placeholder="Batch" defaultValue={filters.batch} key={`batch-${filters.batch}`}

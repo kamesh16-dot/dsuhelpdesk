@@ -29,3 +29,8 @@ Read this and [PROGRESS.md](PROGRESS.md) before working on GatePass. General con
 
 ## Testing by hand
 The development server sends **real email**. Use a `_test` database with the console transport instead. `npm run db:seed:demo` adds `MEN-CSE`, `MEN-IT`, `HOD-CSE`, `HOD-IT`, `AD-SET` and `DEAN-SET` with the demo password; never run it on production.
+
+## Academic hierarchy (2026-12-09)
+- `student_outpass_authorities` now gets AD and Dean from `department_authorities` (011); department-level AD assignments win over school ones.
+- Outpass snapshots also store roll number, programme, batch and class, so report filters read the snapshot, not the current student.
+- `GET /<role>/hierarchy` and `/<role>/academic-options` are served for approver portals; admin uses `/admin/academic-hierarchy`.

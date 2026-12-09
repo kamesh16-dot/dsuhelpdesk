@@ -103,7 +103,9 @@ export function autoMap(columns, options = {}) {
     let field = null;
     let method = null;
     const rawHeader = String(column.header).trim().toLowerCase();
-    if (FIELD_BY_KEY[rawHeader]) [field, method] = [rawHeader, 'canonical'];
+    // "Roll number" headers: the register number where the university uses one identifier, otherwise the separate roll number.
+    if (rollKeys.has(normalized)) [field, method] = [options.rollNumberIsRegisterNumber === false ? 'roll_number' : 'register_number', 'alias'];
+    else if (FIELD_BY_KEY[rawHeader]) [field, method] = [rawHeader, 'canonical'];
     else if (FIELD_BY_KEY[normalized.replace(/ /g, '_')]) [field, method] = [normalized.replace(/ /g, '_'), 'canonical'];
     else {
       const byLabel = FIELDS.find((f) => key(f.label) === normalized);
@@ -114,9 +116,6 @@ export function autoMap(columns, options = {}) {
       const warnings = [...sampleWarnings(field, column.samples ?? []), ...(options.extraChecks?.(field, column.samples ?? []) ?? [])];
       if (warnings.length) return { ...base, field, method: 'suggestion', confidence: 0.6, status: 'suggested', warnings };
       return { ...base, field, method, confidence: 1, status: 'mapped', confirmed: true };
-    }
-    if (rollKeys.has(normalized)) {
-      return { ...base, warnings: ['Roll number is not configured as the register number. Map it manually or ignore it.'] };
     }
     // Priority 4: similarity suggestion only.
     let best = { field: null, score: 0 };
@@ -196,7 +195,8 @@ export function applyManualMapping(current, choices, headers = [], options = {})
  * Is the mapping safe to use? Errors block validation and import.
  * @returns {{ ok: boolean, errors: Array<{code, message, field?, columns?}>, warnings: Array<{code, message, columns?}> }}
  */
-export function checkMapping(mapping, populatedIndexes = null) {
+/** `provided`: required fields filled in without a column (an import into one class). */
+export function checkMapping(mapping, populatedIndexes = null, provided = []) {
   const errors = [];
   const warnings = [];
   const final = mapping.filter((m) => m.field && m.status === 'mapped' && m.confirmed);
@@ -204,7 +204,7 @@ export function checkMapping(mapping, populatedIndexes = null) {
     errors.push({ code: 'mapping_conflict', message: `Column "${m.header || `#${m.index + 1}`}": ${m.warnings.at(-1) ?? 'conflicting mapping'}`, columns: [m.index] });
   }
   for (const field of REQUIRED_FIELDS) {
-    if (final.some((m) => m.field === field)) continue;
+    if (provided.includes(field) || final.some((m) => m.field === field)) continue;
     const suggested = mapping.find((m) => m.field === field && m.status === 'suggested');
     errors.push(suggested
       ? { code: 'unconfirmed_suggestion', field, message: `Confirm that "${suggested.header}" is ${FIELD_BY_KEY[field].label}.`, columns: [suggested.index] }

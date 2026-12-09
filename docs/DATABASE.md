@@ -141,3 +141,25 @@ pg_restore --no-owner --dbname=hostel_desk_restored server/backups/<file>.dump
 ```
 
 Migration 004 is additive. An application version from before the upgrade can still read the data, except for complaints in the new `verified` and `closed` statuses and the new roles.
+
+## Academic structure (migrations 011–012)
+
+```
+schools 1─* academic_departments *─* programmes   (via department_programmes; programmes.school_id)
+academic_departments 1─* academic_classes *─1 programmes / batches / academic_years (session) ; student_years = year of study
+academic_classes 1─* students / student_registry (class_id) ; mentor via mentor_assignments (department, year, section)
+students / student_registry ─* student_academic_history *─1 academic_promotions (run)
+```
+
+| Brief's name | Table / object here |
+|---|---|
+| degree_programmes | `programmes` (+ `department_programmes`) |
+| departments | `academic_departments` |
+| academic_sessions | `academic_years` |
+| years | `student_years` |
+| classes | `academic_classes` |
+| staff_academic_assignments | `mentor_assignments`, `hod_assignments`, `ad_assignments`, `dean_assignments` |
+| student_academic_assignments | ID columns on `students` / `student_registry` + `student_academic_history` |
+| academic_audit_logs | `admin_audit_logs` (actions `academic.*`) |
+
+Rules in the database: a class's `(department_id, programme_id)` must be an offering in `department_programmes`; classes are unique per department/programme/batch/session/year/section; the `sync_student_academics` trigger copies a class's department, programme, batch, year, section and session onto the student and keeps the legacy text columns in step. Archiving is `is_active = FALSE` (plus `deleted_at` for removed, unused entries).

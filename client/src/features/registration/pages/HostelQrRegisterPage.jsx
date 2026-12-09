@@ -35,7 +35,7 @@ export default function HostelQrRegisterPage() {
   if (status === 'loading' || qr.loading) return <PageLoader label="Reading the hostel's QR code…" />;
   if (qr.error) return <InvalidQr error={qr.error} onRetry={qr.reload} />;
 
-  const { hostel, blocks, departments } = qr.data;
+  const { hostel, blocks, departments, departmentSchools } = qr.data;
   const room = choice ? roomSummaryFor(hostel, blocks, choice) : null;
   const placement = choice ? { hostelQrToken: token, blockCode: choice.blockCode, roomNumber: choice.roomNumber } : null;
   const changeRoom = () => setStep('room');
@@ -84,6 +84,7 @@ export default function HostelQrRegisterPage() {
         placement={placement}
         room={room}
         departments={departments}
+        departmentSchools={departmentSchools}
         values={values}
         onValuesChange={setValues}
         onChangeRoom={changeRoom}

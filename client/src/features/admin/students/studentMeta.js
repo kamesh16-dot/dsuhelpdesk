@@ -54,5 +54,8 @@ export const STUDENT_REPORT_TYPES = [
   { value: 'complaints', label: 'Student complaint report' },
 ];
 
-export const roomLabel = (room) => (room ? `${room.hostel.code} · ${room.block.name} · ${room.roomNumber}` : '');
+export const floorText = (number) => (number === 0 ? 'Ground floor' : number == null ? null : `Floor ${number}`);
+export const roomLabel = (room) => (room ? [room.hostel.code, room.block.name, floorText(room.floor?.number), room.roomNumber].filter(Boolean).join(' · ') : '');
+/** Hostel name, floor and room of a directory row's room (only hostel students can apply for an outpass). */
+export const hostelRoomText = (room) => (room ? [room.hostel.name, floorText(room.floor?.number), `Room ${room.roomNumber}`].filter(Boolean).join(' · ') : null);
 export const statusOptions = (map) => Object.entries(map).map(([value, meta]) => ({ value, label: meta.label }));

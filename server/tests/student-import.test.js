@@ -97,7 +97,8 @@ describe('Column mapping engine', () => {
     assert.ok(m.every((x) => x.status === 'suggested'), 'email data is never mapped into phone fields (and vice versa)');
   });
   it('treats roll number as register number only when configured', () => {
-    assert.equal(autoMap([{ index: 0, header: 'Roll No' }], { rollNumberIsRegisterNumber: false })[0].field, null);
+    // A separate roll number (migration 011) when the university keeps both identifiers.
+    assert.equal(autoMap([{ index: 0, header: 'Roll No' }], { rollNumberIsRegisterNumber: false })[0].field, 'roll_number');
   });
 });
 
@@ -177,7 +178,7 @@ describe('File intake', () => {
     });
     assert.equal(res.status, 200);
     const wb = XLSX.read(res.body, { type: 'buffer', cellNF: true });
-    assert.deepEqual(wb.SheetNames, ['Students', 'Instructions', 'Hostels', 'Blocks', 'Rooms', 'Departments', 'Faculty', 'Academic Years']);
+    assert.deepEqual(wb.SheetNames, ['Students', 'Instructions', 'Hostels', 'Blocks', 'Rooms', 'Departments', 'Programmes', 'Classes', 'Faculty', 'Academic Years']);
     assert.equal(wb.Sheets.Students.B2.v, '26CSE0001');
     assert.equal(wb.Sheets.Students.B2.t, 's');
     assert.ok(XLSX.utils.sheet_to_json(wb.Sheets.Rooms).some((r) => r['Hostel code'] === 'NGH' && r['Room number'] === '101'));
@@ -568,6 +569,8 @@ describe('outpass columns in the import', () => {
   });
 
   it('changes the mentor of an existing student only after approval', async () => {
+    // Without a home department, the IT mentor may take this CSE student (see academic-hierarchy.test.js for the refusal).
+    await pool.query("UPDATE management_staff SET academic_department_id = NULL WHERE employee_code = 'MEN-IT'");
     const file = workbook([OUT, row(900, ['B', '', 'MEN-IT', '', '', ''], { room: 'G01' })]);
     const { id } = await importAll(file, { mode: 'update' });
     const [r] = await rowsOf(id);

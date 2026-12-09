@@ -13,10 +13,10 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage } from '@/utils/errors.js';
 
 /** Schools group academic departments under a Dean. */
-export default function Schools() {
+export default function Schools({ startAdding = false, showAdd = true }) {
   const toast = useToast();
   const { data, loading, error, reload } = useAsync((signal) => outpassAdminApi.schools.list({ signal }), []);
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(startAdding ? { type: 'form' } : null);
   const [busy, setBusy] = useState(false);
   const school = dialog?.school;
   const remove = async () => {
@@ -46,7 +46,7 @@ export default function Schools() {
   ];
   return (
     <>
-      <div className="mb-4 flex justify-end"><Button leftIcon={Plus} onClick={() => setDialog({ type: 'form' })}>Add school</Button></div>
+      {showAdd && <div className="mb-4 flex justify-end"><Button leftIcon={Plus} onClick={() => setDialog({ type: 'form' })}>Add school</Button></div>}
       <Card className="overflow-hidden"><DataTable columns={columns} data={data?.schools} loading={loading} error={error} onRetry={reload} empty={{ icon: School, title: 'No schools yet', description: 'Add one to give its departments a Dean, or assign a university-wide Dean.' }} /></Card>
       {dialog?.type === 'form' && (
         <EntityFormModal open onClose={() => setDialog(null)} title={school ? `Edit ${school.name}` : 'Add school'} description="A department belongs to one school. Choosing it here moves it."
@@ -65,9 +65,9 @@ export default function Schools() {
               <FormField label="Code" htmlFor="sc-code" required error={errors.code}><Input id="sc-code" value={values.code} onChange={set('code')} maxLength={20} className="uppercase" /></FormField>
               <FormField label="Departments" error={errors.departmentIds}>
                 <div className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
-                  {data.departments.map((department) => {
+                  {(data?.departments ?? []).map((department) => {
                     const checked = values.departmentIds.includes(department.id);
-                    const other = department.schoolId && department.schoolId !== school?.id && data.schools.find((item) => item.id === department.schoolId);
+                    const other = department.schoolId && department.schoolId !== school?.id && data?.schools?.find((item) => item.id === department.schoolId);
                     return (
                       <label key={department.id} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
                         <input type="checkbox" className="size-4 accent-brand-600" checked={checked} onChange={() => set('departmentIds')(checked ? values.departmentIds.filter((id) => id !== department.id) : [...values.departmentIds, department.id])} />

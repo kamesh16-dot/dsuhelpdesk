@@ -160,8 +160,8 @@ function ApplicationForm({ options, source, draftId, previousId, onSaved }) {
         <CardBody>
           <DescriptionList columns={3} items={[
             { label: 'Name', value: profile.name }, { label: 'Roll number', value: profile.registerNumber }, { label: 'Department', value: profile.department },
-            { label: 'Year', value: formatAcademicYear(profile.academicYear) }, { label: 'Section', value: profile.section }, { label: 'Hostel', value: profile.hostel },
-            { label: 'Room', value: profile.room }, { label: 'Email', value: profile.email }, { label: 'Phone', value: profile.mobile },
+            { label: 'Year', value: formatAcademicYear(profile.academicYear) }, { label: 'Class (section)', value: profile.section }, { label: 'Hostel', value: [profile.hostel, profile.block].filter(Boolean).join(' · ') || null },
+            { label: 'Floor · room', value: [profile.floor, profile.room && `Room ${profile.room}`].filter(Boolean).join(' · ') || null }, { label: 'Email', value: profile.email }, { label: 'Phone', value: profile.mobile },
             { label: 'Mentor', value: authorities.mentor }, { label: 'Head of Department', value: authorities.hod }, { label: 'AD', value: authorities.ad }, { label: 'Dean', value: authorities.dean }, { label: 'Hostel Warden', value: authorities.warden },
           ]} />
         </CardBody>

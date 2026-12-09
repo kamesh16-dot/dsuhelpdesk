@@ -1,4 +1,5 @@
 import { pool, withTransaction } from '../../config/db.js';
+import { assertAssignmentsFit, checkHomeDepartment } from '../academic/academic.rules.js';
 import { ACADEMIC_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { rethrowUnique } from '../../utils/dbErrors.js';
@@ -8,6 +9,7 @@ import { generateTempPassword } from '../../utils/tokens.js';
 import { diff, recordAdminAction } from '../audit/audit.service.js';
 import { revokeUserSessions } from '../auth/auth.repository.js';
 import * as usersRepository from '../users/users.repository.js';
+import { assignTarget, targetOf } from '../outpass/outpass.admin.service.js';
 
 /**
  * Admin-managed accounts for the management roles: Admin (Hostel Coordinator),
@@ -23,7 +25,6 @@ import * as usersRepository from '../users/users.repository.js';
 export const MANAGED_ROLES = [ROLES.ADMIN, ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR, ...ACADEMIC_ROLES];
 
 const UNIQUE = {
-  users_email_key: ['email', 'Another account already uses this email address'],
   management_staff_employee_code_key: ['employeeCode', 'This employee ID is already in use'],
   admins_admin_code_key: ['employeeCode', 'This admin ID is already in use'],
 };
@@ -31,7 +32,24 @@ const UNIQUE = {
 const SELECT = `
   SELECT u.id, u.role, u.full_name, u.email, u.mobile, u.is_active, u.must_change_password, u.last_login_at, u.created_at,
          COALESCE(m.employee_code, a.admin_code) AS employee_code,
-         COALESCE(m.designation, a.designation) AS designation,
+         COALESCE(m.designation, a.designation) AS designation, m.academic_department_id,
+         (SELECT name FROM academic_departments WHERE id = m.academic_department_id) AS academic_department_name,
+         -- Schools of the person's home department and active mentor, HOD, AD and dean assignments.
+         COALESCE((SELECT json_agg(json_build_object('id', sc.id, 'name', sc.name) ORDER BY sc.name) FROM schools sc
+                    WHERE sc.deleted_at IS NULL AND sc.id IN (
+                      SELECT d.school_id FROM academic_departments d WHERE d.id = m.academic_department_id
+                      UNION SELECT d.school_id FROM hod_assignments h JOIN academic_departments d ON d.id = h.department_id
+                             WHERE h.hod_id = u.id AND h.ended_at IS NULL
+                      UNION SELECT d.school_id FROM mentor_assignments ma
+                              LEFT JOIN students st ON st.user_id = ma.student_id
+                              LEFT JOIN student_registry r ON r.id = ma.registry_id
+                              JOIN academic_departments d ON d.id = COALESCE(ma.department_id, st.department_id, r.department_id)
+                             WHERE ma.mentor_id = u.id AND ma.ended_at IS NULL
+                      UNION SELECT COALESCE(aa.school_id, d.school_id) FROM ad_assignments aa LEFT JOIN academic_departments d ON d.id = aa.department_id
+                             WHERE aa.ad_id = u.id AND aa.ended_at IS NULL
+                      UNION SELECT da.school_id FROM dean_assignments da WHERE da.dean_id = u.id AND da.ended_at IS NULL)), '[]') AS schools,
+         (EXISTS (SELECT 1 FROM ad_assignments aa WHERE aa.ad_id = u.id AND aa.ended_at IS NULL AND aa.school_id IS NULL AND aa.department_id IS NULL)
+          OR EXISTS (SELECT 1 FROM dean_assignments da WHERE da.dean_id = u.id AND da.ended_at IS NULL AND da.school_id IS NULL)) AS university_wide,
          COALESCE((SELECT json_agg(json_build_object('hostelId', s.hostel_id, 'hostelName', h.name, 'hostelCode', h.code,
                                                      'blockId', s.block_id, 'blockName', b.name) ORDER BY h.name, b.name)
                      FROM management_hostel_scopes s JOIN hostels h ON h.id = s.hostel_id LEFT JOIN blocks b ON b.id = s.block_id
@@ -61,7 +79,11 @@ function toDto(row) {
     createdAt: row.created_at,
     hostelScopes: row.hostel_scopes,
     departments: row.departments,
+    hostelScopes: row.hostel_scopes,
     openSupervised: row.open_supervised,
+    academicDepartment: row.academic_department_id ? { id: row.academic_department_id, name: row.academic_department_name } : null,
+    schools: row.schools,
+    universityWide: row.university_wide,
   };
 }
 
@@ -73,6 +95,7 @@ const auditView = (dto) => ({
   designation: dto.designation,
   hostels: dto.hostelScopes.map((s) => `${s.hostelCode}${s.blockName ? `/${s.blockName}` : ''}`),
   departments: dto.departments.map((d) => d.name),
+  academicDepartment: dto.academicDepartment?.name ?? null,
 });
 
 export async function listUsers(query) {
@@ -143,11 +166,65 @@ async function replaceScopes(db, userId, role, { hostelScopes = [], departmentId
   }
 }
 
+/** Employee ID prefix of each role; generated IDs are PREFIX-NNN. */
+const CODE_PREFIX = { admin: 'ADM', warden: 'WRD', estate_manager: 'EST', supervisor: 'SUP', mentor: 'MEN', hod: 'HOD', ad: 'AD', dean: 'DEAN' };
+
+/** The next free employee ID of a role: one above the highest PREFIX-number in use by any account (admin or staff). */
+export async function nextEmployeeCode(role, db = pool) {
+  const prefix = CODE_PREFIX[role];
+  const { rows } = await db.query(
+    `SELECT COALESCE(max(substring(code FROM '^' || $1 || '-([0-9]{1,9})$')::int), 0) + 1 AS next
+       FROM (SELECT employee_code AS code FROM management_staff UNION ALL SELECT admin_code FROM admins) codes
+      WHERE code ~ ('^' || $1 || '-[0-9]{1,9}$')`,
+    [prefix],
+  );
+  return `${prefix}-${String(rows[0].next).padStart(3, '0')}`;
+}
+
+/**
+ * The school chosen on the account form. A mentor's or HOD's school is that of their home department, so it is only
+ * checked; a dean or AD is assigned to the school (replacing its current one, with history kept).
+ */
+async function placeInSchool(db, actor, role, userId, schoolId, academicDepartmentId, adDepartmentId = null, { homeChanged = true } = {}) {
+  if (role === ROLES.AD && adDepartmentId) {
+    const { rows } = await db.query('SELECT school_id FROM academic_departments WHERE id = $1 AND deleted_at IS NULL', [adDepartmentId]);
+    if (schoolId && rows[0] && rows[0].school_id !== schoolId) throw ApiError.validation(undefined, { adDepartmentId: 'This department belongs to another school' });
+    await assignTarget(db, actor, role, userId, await targetOf(db, role, { departmentId: adDepartmentId }));
+    return;
+  }
+  // An HOD heads their home department: saving the form assigns them (the previous HOD's assignment is ended, and
+  // applications waiting at the HOD stage move to them).
+  if (role === ROLES.HOD && academicDepartmentId) {
+    const { rows } = await db.query('SELECT school_id FROM academic_departments WHERE id = $1 AND deleted_at IS NULL', [academicDepartmentId]);
+    if (schoolId && rows[0] && rows[0].school_id !== schoolId) throw ApiError.validation(undefined, { academicDepartmentId: 'This department belongs to another school' });
+    // Re-saving an unchanged form only fills a department without an HOD; it never takes one back from another HOD.
+    const vacant = !(await db.query('SELECT 1 FROM hod_assignments WHERE department_id = $1 AND ended_at IS NULL', [academicDepartmentId])).rowCount;
+    if (homeChanged || vacant) await assignTarget(db, actor, role, userId, await targetOf(db, role, { departmentId: academicDepartmentId }));
+    return;
+  }
+  if (!schoolId || !ACADEMIC_ROLES.includes(role)) return;
+  const school = (await db.query('SELECT id FROM schools WHERE id = $1 AND deleted_at IS NULL AND is_active', [schoolId])).rows[0];
+  if (!school) throw ApiError.validation(undefined, { schoolId: 'Choose an active school' });
+  if (role === ROLES.DEAN || role === ROLES.AD) {
+    await assignTarget(db, actor, role, userId, await targetOf(db, role, { schoolId }));
+    return;
+  }
+  if (academicDepartmentId) {
+    const { rows } = await db.query('SELECT school_id FROM academic_departments WHERE id = $1', [academicDepartmentId]);
+    if (rows[0]?.school_id !== schoolId) throw ApiError.validation(undefined, { academicDepartmentId: 'This department belongs to another school' });
+  }
+}
+
 export async function createUser(actor, input) {
   const temporaryPassword = input.password ?? generateTempPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   const userId = await withTransaction(async (db) => {
     await validateScopes(input.role, input, db);
+    if (!input.employeeCode) {
+      // Serialise generated IDs so two admins adding at once don't get the same number.
+      await db.query('SELECT pg_advisory_xact_lock(74201011, 1)');
+      input = { ...input, employeeCode: await nextEmployeeCode(input.role, db) };
+    }
     try {
       const user = await usersRepository.createUser(
         { role: input.role, fullName: input.fullName, email: input.email, mobile: input.mobile, passwordHash, mustChangePassword: true },
@@ -156,13 +233,16 @@ export async function createUser(actor, input) {
       if (input.role === ROLES.ADMIN) {
         await db.query('INSERT INTO admins (user_id, admin_code, designation) VALUES ($1, $2, $3)', [user.id, input.employeeCode, input.designation]);
       } else {
-        await db.query('INSERT INTO management_staff (user_id, role, employee_code, designation) VALUES ($1, $2, $3, $4)', [
+        await checkHomeDepartment(db, input.role, input.academicDepartmentId);
+        await db.query('INSERT INTO management_staff (user_id, role, employee_code, designation, academic_department_id) VALUES ($1, $2, $3, $4, $5)', [
           user.id,
           input.role,
           input.employeeCode,
           input.designation,
+          input.academicDepartmentId ?? null,
         ]);
         await replaceScopes(db, user.id, input.role, input);
+        await placeInSchool(db, actor, input.role, user.id, input.schoolId, input.academicDepartmentId, input.adDepartmentId);
       }
       const created = await requireUser(user.id, db);
       await recordAdminAction(db, actor, {
@@ -200,12 +280,21 @@ export async function updateUser(actor, userId, input) {
           input.designation === undefined ? before.designation : input.designation,
         ]);
       } else {
-        await db.query('UPDATE management_staff SET employee_code = COALESCE($2, employee_code), designation = $3 WHERE user_id = $1', [
+        if (input.academicDepartmentId !== undefined && input.academicDepartmentId !== (before.academicDepartment?.id ?? null)) {
+          await checkHomeDepartment(db, before.role, input.academicDepartmentId);
+          await assertAssignmentsFit(db, userId, before.role, input.academicDepartmentId);
+        }
+        await db.query('UPDATE management_staff SET employee_code = COALESCE($2, employee_code), designation = $3, academic_department_id = $4 WHERE user_id = $1', [
           userId,
           input.employeeCode ?? null,
           input.designation === undefined ? before.designation : input.designation,
+          input.academicDepartmentId === undefined ? before.academicDepartment?.id ?? null : input.academicDepartmentId,
         ]);
         await replaceScopes(db, userId, before.role, { hostelScopes, departmentIds });
+        const home = input.academicDepartmentId === undefined ? before.academicDepartment?.id ?? null : input.academicDepartmentId;
+        // A dean or AD already in this school keeps their assignment; anything else is checked or assigned.
+        const assigned = [ROLES.DEAN, ROLES.AD].includes(before.role) && before.schools.some((school) => school.id === input.schoolId);
+        if (!assigned) await placeInSchool(db, actor, before.role, userId, input.schoolId, home, null, { homeChanged: home !== (before.academicDepartment?.id ?? null) });
       }
     } catch (err) {
       rethrowUnique(err, UNIQUE);
@@ -277,6 +366,9 @@ export async function listSupervisors({ departmentId } = {}, db = pool) {
             COALESCE((SELECT json_agg(json_build_object('id', d.id, 'name', d.name) ORDER BY d.name)
                         FROM management_department_scopes ds JOIN departments d ON d.id = ds.department_id
                        WHERE ds.user_id = u.id), '[]') AS departments,
+            COALESCE((SELECT json_agg(json_build_object('hostelId', hs.hostel_id, 'blockId', hs.block_id, 'name', h.name) ORDER BY h.name)
+                        FROM management_hostel_scopes hs JOIN hostels h ON h.id = hs.hostel_id
+                       WHERE hs.user_id = u.id), '[]') AS hostel_scopes,
             (SELECT count(*) FROM complaints c WHERE c.supervisor_id = u.id AND c.deleted_at IS NULL
                 AND c.status NOT IN ('resolved', 'verified', 'closed', 'rejected', 'cancelled')) AS open_supervised
        FROM management_staff m JOIN users u ON u.id = m.user_id
@@ -292,6 +384,7 @@ export async function listSupervisors({ departmentId } = {}, db = pool) {
     fullName: row.full_name,
     employeeCode: row.employee_code,
     departments: row.departments,
+    hostelScopes: row.hostel_scopes,
     openSupervised: row.open_supervised,
   }));
 }

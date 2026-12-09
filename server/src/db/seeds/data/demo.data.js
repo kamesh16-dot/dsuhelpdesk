@@ -27,8 +27,8 @@ export const HOSTELS = [
 export const FLOOR_LABELS = ['Ground Floor', 'First Floor', 'Second Floor', 'Third Floor', 'Fourth Floor'];
 
 export const STAFF = [
-  { code: 'STF-E01', fullName: 'Ravi Kumar', email: 'ravi.kumar@example.com', mobile: '9876501001', category: 'Electrical', departmentCode: 'ELEC', specialization: 'Electrician', department: 'Electrical Maintenance', hostel: 'ABH' },
-  { code: 'STF-P01', fullName: 'Suresh Babu', email: 'suresh.babu@example.com', mobile: '9876501002', category: 'Plumbing', departmentCode: 'PLMB', specialization: 'Plumber', department: 'Plumbing & Water Supply', hostel: 'ABH' },
+  { code: 'STF-E01', fullName: 'Ravi Kumar', email: 'ravi.kumar@example.com', mobile: '9876501001', category: 'Electrical', departmentCode: 'ELEC', specialization: 'Electrician', department: 'Electrical Maintenance' }, // serves every hostel
+  { code: 'STF-P01', fullName: 'Suresh Babu', email: 'suresh.babu@example.com', mobile: '9876501002', category: 'Plumbing', departmentCode: 'PLMB', specialization: 'Plumber', department: 'Plumbing & Water Supply' }, // serves every hostel
   { code: 'STF-N01', fullName: 'Arjun Mehta', email: 'arjun.mehta@example.com', mobile: '9876501003', category: 'Wi-Fi / Internet', departmentCode: 'IT', specialization: 'Network Technician', department: 'IT Services' },
   { code: 'STF-F01', fullName: 'Joseph Thomas', email: 'joseph.thomas@example.com', mobile: '9876501004', category: 'Furniture', departmentCode: 'CIVIL', specialization: 'Carpenter', department: 'Carpentry' },
   { code: 'STF-C01', fullName: 'Meena Kumari', email: 'meena.kumari@example.com', mobile: '9876501005', category: 'Cleaning', departmentCode: 'HSKP', specialization: 'Housekeeping', department: 'Housekeeping', hostel: 'NGH', block: 'A' },

@@ -19,6 +19,18 @@ export async function listRegistryDepartments(db = pool) {
   return rows.map((row) => row.department);
 }
 
+/** The school of each roster department, so the registration form can narrow departments by school. */
+export async function listRegistryDepartmentSchools(db = pool) {
+  const { rows } = await db.query(
+    `SELECT DISTINCT r.department AS name, s.id AS school_id, s.name AS school
+       FROM student_registry r
+       LEFT JOIN academic_departments d ON d.id = r.department_id
+       LEFT JOIN schools s ON s.id = d.school_id AND s.deleted_at IS NULL
+      WHERE r.is_active ORDER BY s.name NULLS LAST, r.department`,
+  );
+  return rows.map((row) => ({ name: row.name, schoolId: row.school_id, school: row.school }));
+}
+
 // ─── Students ───────────────────────────────────────────────────────────────
 
 export async function registerNumberTaken(registerNumber, db = pool) {
