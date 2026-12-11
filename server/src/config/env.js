@@ -40,7 +40,7 @@ const schema = z.object({
   RATE_LIMIT_ENABLED: z.stringbool().default(true),
 
   EMAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
-  EMAIL_FROM: z.string().default('DSU Help Desk <no-reply@example.com>'),
+  EMAIL_FROM: z.string().default('DSU Hostel360 <no-reply@example.com>'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   // true = implicit TLS (port 465); false = STARTTLS upgrade (port 587).

@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react';
 import Button from '@/components/ui/Button.jsx';
 import Input from '@/components/ui/Input.jsx';
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LISTS = [['to', 'Primary recipients (To)'], ['cc', 'CC'], ['bcc', 'BCC']];
 
 /**
@@ -15,9 +16,13 @@ export default function RecipientPicker({ value, onChange, allowed = [] }) {
   const names = Object.fromEntries(allowed.map((a) => [a.email, a.name]));
   const add = (list) => {
     const email = draft[list].trim().toLowerCase();
-    if (!email || used.has(email)) return;
-    onChange({ ...value, [list]: [...value[list], email] });
+    if (!email) return;
+    if (!used.has(email)) onChange({ ...value, [list]: [...value[list], email] });
     setDraft((d) => ({ ...d, [list]: '' }));
+  };
+  // A typed address counts even if "Add" wasn't pressed: leaving the box (e.g. clicking Save) adds it.
+  const addIfComplete = (list) => {
+    if (EMAIL.test(draft[list].trim())) add(list);
   };
   return (
     <div className="space-y-3">
@@ -41,6 +46,7 @@ export default function RecipientPicker({ value, onChange, allowed = [] }) {
           <div className="flex gap-2">
             <Input list="report-recipients" type="email" value={draft[list]} placeholder="Choose or type an authorised address" aria-label={`Add ${label}`}
               onChange={(e) => setDraft((d) => ({ ...d, [list]: e.target.value }))}
+              onBlur={() => addIfComplete(list)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(list); } }} />
             <Button type="button" variant="secondary" leftIcon={Plus} onClick={() => add(list)}>Add</Button>
           </div>

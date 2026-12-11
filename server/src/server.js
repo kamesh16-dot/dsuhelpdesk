@@ -23,7 +23,7 @@ await assertDatabaseReady();
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
-  logger.info(`Hostel Help Desk API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  logger.info(`DSU Hostel360 API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 const stopScheduler = startScheduler();
 const stopEmailWorker = startEmailDeliveryWorker();

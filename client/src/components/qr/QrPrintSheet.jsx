@@ -28,7 +28,7 @@ export default function QrPrintSheet({ posters, onDone }) {
             <QrCodeImage value={poster.url} size={posters.length === 1 ? 360 : 230} alt={`QR code: ${poster.title}`} />
             <p className="mt-4 text-2xl font-bold text-slate-900">{poster.title}</p>
             <p className="text-sm text-slate-600">{poster.subtitle}</p>
-            <p className="mt-3 text-xs font-semibold text-indigo-700">Scan to register · DSU Help Desk · Dhanalakshmi Srinivasan University</p>
+            <p className="mt-3 text-xs font-semibold text-indigo-700">Scan to register · DSU Hostel360 · Dhanalakshmi Srinivasan University</p>
           </div>
         ))}
       </div>

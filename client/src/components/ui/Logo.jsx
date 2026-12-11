@@ -14,7 +14,7 @@ export default function Logo({ tone = 'dark', compact = false, className }) {
       />
       {!compact && (
         <span className="leading-tight">
-          <span className={cn('block text-[15px] font-bold tracking-tight', light ? 'text-white' : 'text-slate-900')}>DSU Help Desk</span>
+          <span className={cn('block text-[15px] font-bold tracking-tight', light ? 'text-white' : 'text-slate-900')}>DSU Hostel360</span>
           <span className={cn('block text-xs font-medium', light ? 'text-brand-200' : 'text-slate-500')}>Hostel Help &amp; Maintenance</span>
         </span>
       )}

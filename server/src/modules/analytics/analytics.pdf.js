@@ -301,7 +301,7 @@ function kpiGrid(doc, kpis) {
 }
 
 // Also used by the outpass reports.
-export { hbars, heading, table };
+export { hbars, heading, subheading, table };
 
 // ─── Sections ───────────────────────────────────────────────────────────────
 
@@ -313,7 +313,7 @@ function cover(doc, meta) {
     y += 110;
   }
   doc.font('Helvetica-Bold').fontSize(20).fillColor(INK).text('Dhanalakshmi Srinivasan University', M, y, { width: W, align: 'center' });
-  doc.font('Helvetica').fontSize(12).fillColor(MUTED).text('Hostel Help Desk & Maintenance Management System', M, doc.y + 6, { width: W, align: 'center' });
+  doc.font('Helvetica').fontSize(12).fillColor(MUTED).text('DSU Hostel360 · Hostel Help & Maintenance Management System', M, doc.y + 6, { width: W, align: 'center' });
   doc.moveTo(M + 120, doc.y + 24).lineTo(M + W - 120, doc.y + 24).lineWidth(1).strokeColor(BRAND).stroke();
   doc.font('Helvetica-Bold').fontSize(22).fillColor(BRAND).text(meta.title, M, doc.y + 44, { width: W, align: 'center' });
   const rows = [
@@ -566,8 +566,10 @@ function studentSection(doc, data) {
     { label: 'Registered', width: 0.25, align: 'right', get: (r) => r.registered },
     { label: 'Awaiting', width: 0.25, align: 'right', get: (r) => r.awaiting },
   ], s.years);
-  const source = { qr: 'QR registration', manual: 'Manual', excel: 'Excel import', roster: 'College roster' };
-  bullets(doc, s.sources.map((x) => `${source[x.key] ?? x.key}: ${x.value}`));
+  // Where each student record came from, then how many of them have signed up by QR.
+  const source = { manual: 'Added manually', excel: 'Excel import', roster: 'College roster', qr: 'College roster' };
+  const qr = s.kpis.find((k) => k.key === 'qr');
+  bullets(doc, [...s.sources.map((x) => `Record source — ${source[x.key] ?? x.key}: ${x.value}`), ...(qr ? [`Registered by QR: ${qr.value}`] : [])]);
 }
 
 function observations(doc, data) {
@@ -587,7 +589,7 @@ function observations(doc, data) {
  */
 export function renderReportPdf(type, data, meta, options = {}) {
   const opt = { includeCharts: true, includeDetails: true, includeStaff: true, includeFeedback: true, ...options };
-  const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: meta.title, Author: 'DSU Hostel Help Desk', Subject: periodText(meta.period) } });
+  const doc = new PDFDocument({ size: 'A4', margin: M, bufferPages: true, info: { Title: meta.title, Author: 'DSU Hostel360', Subject: periodText(meta.period) } });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => {
@@ -617,7 +619,7 @@ export function renderReportPdf(type, data, meta, options = {}) {
     const bottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
     doc.font('Helvetica').fontSize(7.5).fillColor(MUTED);
-    doc.text(`DSU Hostel Help Desk · ${meta.title}`, M, 22, { width: W / 2, lineBreak: false });
+    doc.text(`DSU Hostel360 · ${meta.title}`, M, 22, { width: W / 2, lineBreak: false });
     doc.text(periodText(meta.period), M + W / 2, 22, { width: W / 2, align: 'right', lineBreak: false });
     doc.moveTo(M, 34).lineTo(M + W, 34).lineWidth(0.5).strokeColor(GRID).stroke();
     doc.text('Confidential — for authorised university staff only', M, doc.page.height - 32, { width: W / 2, lineBreak: false });

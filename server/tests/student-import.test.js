@@ -499,6 +499,13 @@ describe('Student analytics and reports', () => {
     const { rows } = await pool.query(`SELECT count(*) FROM student_registry sr WHERE source = 'excel' AND NOT EXISTS (SELECT 1 FROM students s WHERE s.registry_id = sr.id OR s.register_number = sr.register_number)`);
     assert.equal(k.excel, Number(rows[0].count));
     assert.ok(k.total >= k.excel + k.qr);
+    // "Registered by QR" counts accounts verified by QR + emailed code, not the record's origin.
+    const qr = await pool.query("SELECT count(*)::int AS n FROM students s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL WHERE s.verification_method = 'registry_otp'");
+    assert.equal(k.qr, qr.rows[0].n);
+    // Group "Awaiting" columns add up to the "Awaiting registration" card (archived roster entries are not awaiting).
+    assert.equal(res.body.data.years.reduce((sum, y) => sum + y.awaiting, 0), k.awaiting);
+    assert.equal(res.body.data.hostels.reduce((sum, h) => sum + h.awaiting, 0), k.awaiting);
+    assert.ok(!res.body.data.sources.some((x) => x.key === 'qr'), 'record origin is manual, excel or college roster');
     assert.ok(k.occupancy > 0 && k.occupancy <= 100);
     assert.ok(res.body.data.hostels.some((h) => h.key === 'ABH'));
     assert.ok(res.body.data.imports.some((m) => m.imported >= 5000));

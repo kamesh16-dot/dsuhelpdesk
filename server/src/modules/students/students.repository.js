@@ -52,7 +52,10 @@ export async function createStudent(
     `UPDATE students s
         SET course = sr.course, batch = sr.batch, section = sr.section, admission_date = sr.admission_date, bed_number = sr.bed_number,
             alternate_mobile = sr.alternate_mobile, expected_graduation_date = sr.expected_graduation_date,
-            admission_year = COALESCE(extract(year from sr.admission_date)::smallint, s.admission_year)
+            admission_year = COALESCE(extract(year from sr.admission_date)::smallint, s.admission_year),
+            -- Academic links (by ID) chosen by the hostel office: class, programme, batch, session, roll number.
+            roll_number = COALESCE(sr.roll_number, s.roll_number), department_id = COALESCE(sr.department_id, s.department_id),
+            programme_id = sr.programme_id, batch_id = sr.batch_id, class_id = sr.class_id, academic_year_id = sr.academic_year_id
        FROM student_registry sr
       WHERE s.user_id = $1 AND sr.id = $2`,
     [userId, registryId],

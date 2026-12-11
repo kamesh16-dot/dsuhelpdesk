@@ -71,10 +71,10 @@ export function newCode() {
 export async function deliverCode({ email, fullName, code, roomLabel }) {
   await sendEmail({
     to: email,
-    subject: `${code} is your DSU Help Desk verification code`,
+    subject: `${code} is your DSU Hostel360 verification code`,
     text:
       `Hi ${fullName},\n\n` +
-      `Use this code to finish creating your DSU Help Desk account (Dhanalakshmi Srinivasan University) for ${roomLabel}:\n\n` +
+      `Use this code to finish creating your DSU Hostel360 account (Dhanalakshmi Srinivasan University) for ${roomLabel}:\n\n` +
       `    ${code}\n\n` +
       `The code expires in ${env.OTP_TTL_MINUTES} minutes. If you didn't try to register, you can ignore this email.`,
   });

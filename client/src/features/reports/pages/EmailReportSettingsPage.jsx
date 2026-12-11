@@ -27,6 +27,13 @@ const DATES = Array.from({ length: 28 }, (_, i) => ({ value: String(i + 1), labe
 const TIMEZONES = ['Asia/Kolkata', 'UTC', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London'].map((v) => ({ value: v, label: v }));
 const INCLUDES = [['includeCharts', 'Graphical analytics'], ['includeDetails', 'Detailed complaint records'], ['includeStaff', 'Staff performance'], ['includeFeedback', 'Student feedback']];
 const PERIOD_TEXT = { weekly: 'previous Monday–Sunday week', monthly: 'previous calendar month (with comparison to the month before)', yearly: 'previous calendar year (with month-wise trends)' };
+// Which period "Preview", "Download sample", "Send test email" and "Send report now" cover.
+const SCOPE_OPTIONS = {
+  weekly: [['previous', 'Last full week'], ['current', 'This week so far']],
+  monthly: [['previous', 'Last full month'], ['current', 'This month so far']],
+  yearly: [['previous', 'Last full year'], ['current', 'This year so far']],
+};
+const SCOPE_TEXT = { weekly: 'current week up to today', monthly: 'current month up to today', yearly: 'current year up to today' };
 const pad = (n) => String(n ?? 0).padStart(2, '0');
 
 export default function EmailReportSettingsPage() {
@@ -69,6 +76,7 @@ function ScheduleCard({ schedule, allowed, hostels, reportTypes, onSaved }) {
   const [busy, setBusy] = useState('');
   const [confirmSend, setConfirmSend] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  const [scope, setScope] = useState('previous');
   useEffect(() => setForm(toForm(schedule)), [schedule]);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const setCfg = (patch) => setForm((f) => ({ ...f, config: { ...f.config, ...patch } }));
@@ -127,7 +135,7 @@ function ScheduleCard({ schedule, allowed, hostels, reportTypes, onSaved }) {
         )}
         <RecipientPicker value={form.recipients} onChange={(recipients) => set({ recipients })} allowed={allowed} />
         <Labeled label="Email subject" hint="Use {report} and {period}. Leave empty for the standard subject.">
-          <Input value={form.options.subject ?? ''} maxLength={200} placeholder="DSU Hostel Help Desk | {report} | {period}" onChange={(e) => setOpt({ subject: e.target.value })} />
+          <Input value={form.options.subject ?? ''} maxLength={200} placeholder="DSU Hostel360 | {report} | {period}" onChange={(e) => setOpt({ subject: e.target.value })} />
         </Labeled>
         <Labeled label="Email message" hint="Replaces the opening paragraph. The summary figures are always included.">
           <Textarea rows={3} maxLength={2000} value={form.options.message ?? ''} onChange={(e) => setOpt({ message: e.target.value })}
@@ -138,18 +146,24 @@ function ScheduleCard({ schedule, allowed, hostels, reportTypes, onSaved }) {
           {schedule.lastRunAt && ` · Last run: ${new Date(schedule.lastRunAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`}
         </p>
       </div>
-      <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+      <div className="mt-5 border-t border-slate-100 pt-4">
+        <Labeled label="Report period for preview, test and send now" hint="Scheduled runs always cover the last full period.">
+          <Select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Report period"
+            options={(SCOPE_OPTIONS[schedule.frequency] ?? SCOPE_OPTIONS.monthly).map(([value, label]) => ({ value, label }))} />
+        </Labeled>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button leftIcon={Save} onClick={save} loading={busy === 'save'} disabled={!dirty}>Save settings</Button>
-        <Button variant="secondary" leftIcon={Eye} loading={busy === 'preview'} onClick={() => run('preview', () => reportsApi.previewSchedule(schedule.id))}>Preview report</Button>
-        <Button variant="secondary" leftIcon={Download} loading={busy === 'sample'} onClick={() => run('sample', () => reportsApi.previewSchedule(schedule.id, { download: true }), 'Report download started.')}>Download sample</Button>
+        <Button variant="secondary" leftIcon={Eye} loading={busy === 'preview'} onClick={() => run('preview', () => reportsApi.previewSchedule(schedule.id, { period: scope }))}>Preview report</Button>
+        <Button variant="secondary" leftIcon={Download} loading={busy === 'sample'} onClick={() => run('sample', () => reportsApi.previewSchedule(schedule.id, { download: true, period: scope }), 'Report download started.')}>Download sample</Button>
         <Button variant="ghost" leftIcon={Send} onClick={() => setTestOpen(true)}>Send test email</Button>
         <Button variant="ghost" leftIcon={SendHorizontal} disabled={dirty || !schedule.recipients.to.length} title={dirty ? 'Save your changes first' : undefined} onClick={() => setConfirmSend(true)}>Send report now</Button>
       </div>
       <ConfirmDialog open={confirmSend} onClose={() => setConfirmSend(false)} tone="primary" confirmLabel="Send now" loading={busy === 'now'}
         title={`Send the ${schedule.frequency} report now?`}
-        message={`The report for the ${PERIOD_TEXT[schedule.frequency]} will be generated and emailed to ${Object.values(schedule.recipients).flat().length} saved recipient(s).`}
-        onConfirm={async () => { if (await run('now', () => reportsApi.runSchedule(schedule.id), 'Report submitted for email delivery.')) setConfirmSend(false); }} />
-      {testOpen && <TestEmailDialog scheduleId={schedule.id} allowed={allowed} onClose={() => setTestOpen(false)} />}
+        message={`The report for the ${scope === 'current' ? SCOPE_TEXT[schedule.frequency] : PERIOD_TEXT[schedule.frequency]} will be generated and emailed to ${Object.values(schedule.recipients).flat().length} saved recipient(s).`}
+        onConfirm={async () => { if (await run('now', () => reportsApi.runSchedule(schedule.id, { period: scope }), 'Report submitted for email delivery.')) setConfirmSend(false); }} />
+      {testOpen && <TestEmailDialog scheduleId={schedule.id} period={scope} allowed={allowed} onClose={() => setTestOpen(false)} />}
     </Card>
   );
 }
@@ -162,15 +176,15 @@ function toForm(s) {
   };
 }
 
-function TestEmailDialog({ scheduleId, allowed, onClose }) {
+function TestEmailDialog({ scheduleId, period, allowed, onClose }) {
   const toast = useToast();
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
   const send = async () => {
     setBusy(true);
     try {
-      const res = await reportsApi.testEmail({ to, scheduleId });
-      toast.success(res.status === 'skipped' ? 'Test email skipped: placeholder address (see the server log).' : 'Test email submitted successfully.');
+      const res = await reportsApi.testEmail({ to, scheduleId, period });
+      toast.success(res.status === 'skipped' ? 'Test email skipped: placeholder address (see the server log).' : `Test email sent with ${res.attachment ?? 'the PDF report'} attached.`);
       onClose();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Email sending failed. Please retry.'));
@@ -179,7 +193,7 @@ function TestEmailDialog({ scheduleId, allowed, onClose }) {
     }
   };
   return (
-    <Modal open onClose={() => !busy && onClose()} title="Send test email" description="Sends the email template with live summary figures (no PDF attached) to one authorised address."
+    <Modal open onClose={() => !busy && onClose()} title="Send test email" description="Sends the real report email — live summary figures plus the full PDF report with charts attached — to one authorised address."
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button leftIcon={Send} onClick={send} loading={busy} disabled={!to}>Send test</Button></>}>
       <Select value={to} placeholder="Choose a recipient" onChange={(e) => setTo(e.target.value)} aria-label="Test recipient"
         options={allowed.map((a) => ({ value: a.email, label: `${a.name} — ${a.email}` }))} />

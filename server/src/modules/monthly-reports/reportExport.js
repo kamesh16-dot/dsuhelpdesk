@@ -75,13 +75,13 @@ export function reportToCsv(report) {
   section('Student feedback', ['Rating', 'Responses'], [5, 4, 3, 2, 1].map((r) => [`${r} star`, report.feedback.ratings[r] ?? 0]));
   section('Six-month trend', ['Month', 'Submitted', 'Resolved', 'Reopened', 'Avg resolution (h)'],
     report.trend.map((t) => [t.month, t.submitted, t.resolved, t.reopened, t.avg_resolution_hours ?? '']));
-  return toCsv([`Hostel Help Desk — Complaint Report`], rows);
+  return toCsv([`DSU Hostel360 — Complaint Report`], rows);
 }
 
 /** A4 PDF: summary, comparison, breakdown tables and simple bar charts. */
-export function reportToPdf(report, { title = 'Hostel Help Desk — Monthly Complaint Report' } = {}) {
+export function reportToPdf(report, { title = 'DSU Hostel360 — Monthly Complaint Report' } = {}) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: title, Author: 'Hostel Help Desk' } });
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: title, Author: 'DSU Hostel360' } });
     const chunks = [];
     doc.on('data', (chunk) => chunks.push(chunk));
     doc.on('end', () => resolve(Buffer.concat(chunks)));

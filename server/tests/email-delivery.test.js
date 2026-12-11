@@ -66,7 +66,7 @@ describe('Submission emails', () => {
     assert.match(email.text, /Priority: High/);
     assert.match(email.text, /Submitted On: \d{2} \w{3} \d{4}/);
     assert.match(email.text, /Complaint Description:\nFan near the window\./);
-    assert.match(email.text, /Regards,\nHostel Help Desk System$/);
+    assert.match(email.text, /Regards,\nDSU Hostel360$/);
     assert.deepEqual(await processEmailDeliveries(), { sent: 0, skipped: 0, failed: 0 }, 'never sent twice');
   });
 });

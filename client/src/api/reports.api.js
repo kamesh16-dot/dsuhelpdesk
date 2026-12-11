@@ -38,9 +38,9 @@ export const reportsApi = {
 
   schedules: (options) => get('/reports/schedules', {}, options),
   updateSchedule: (id, body) => http.patch(`/reports/schedules/${id}`, body).then(unwrap),
-  runSchedule: (id) => http.post(`/reports/schedules/${id}/run`).then(unwrap),
-  previewSchedule: async (id, { download: asFile = false } = {}) => {
-    const res = await http.get(`/reports/schedules/${id}/preview`, { params: asFile ? { download: 1 } : {}, responseType: 'blob', timeout: 120_000 });
+  runSchedule: (id, { period = 'previous' } = {}) => http.post(`/reports/schedules/${id}/run`, { period }).then(unwrap),
+  previewSchedule: async (id, { download: asFile = false, period = 'previous' } = {}) => {
+    const res = await http.get(`/reports/schedules/${id}/preview`, { params: { period, ...(asFile ? { download: 1 } : {}) }, responseType: 'blob', timeout: 120_000 });
     if (asFile) return downloadBlob(res.data, fileName(res, 'DSU_Report_PREVIEW.pdf'));
     const url = URL.createObjectURL(res.data);
     window.open(url, '_blank', 'noopener');

@@ -7,15 +7,23 @@ import { pageMeta, pagination } from '../../utils/request.js';
 import { clearSettingsCache, getAnalyticsSettings, saveSetting } from '../settings/settings.service.js';
 import { normalizeFilters } from './analytics.filters.js';
 import {
-  audit, collectReportData, computeNextRun, kickQueue, listAllowedRecipients, periodFor, renderReportEmail, validateRecipients,
+  audit, collectReportData, computeNextRun, kickQueue, listAllowedRecipients, pendingAttachment, periodFor, renderReportEmail, validateRecipients,
 } from './analytics.jobs.js';
 import { renderReportPdf, reportFileName, TYPE_TITLES } from './analytics.pdf.js';
+import { getPendingWork } from './analytics.pending.js';
 
 /** Report history, downloads, resends, schedules and settings for the Reports & Analytics module. */
 
 const isAdmin = (actor) => actor.role === 'admin';
 /** Non-admins only ever see reports they generated themselves. */
 const ownerClause = (actor, add) => (isAdmin(actor) ? 'TRUE' : `g.generated_by = ${add(actor.id)}`);
+
+/** The pending-work snapshot's complaint list stays on the server (it only feeds the emailed PDF). */
+const summaryDto = (summary) => {
+  if (!summary?.pendingWork) return summary;
+  const { items: _items, ...pendingWork } = summary.pendingWork;
+  return { ...summary, pendingWork };
+};
 
 const historyDto = (r) => ({
   id: r.id,
@@ -34,7 +42,7 @@ const historyDto = (r) => ({
   attempts: r.attempts,
   error: r.error_message,
   recipients: r.recipients,
-  summary: r.summary_data,
+  summary: summaryDto(r.summary_data),
   expiresAt: r.expires_at,
   delivery: r.delivery ?? null,
 });
@@ -269,17 +277,21 @@ export async function deleteSchedule(actor, id) {
   });
 }
 
-/** "Send Report Now": the schedule's latest completed period, generated and emailed to its recipients. */
-export async function runScheduleNow(actor, id) {
+const SO_FAR = { weekly: 'week to date', monthly: 'month to date', yearly: 'year to date' };
+const reportTitle = (frequency, scope) => `${frequency[0].toUpperCase()}${frequency.slice(1)} Management Report${scope === 'current' ? ` (${SO_FAR[frequency]})` : ''}`;
+const scopedFileName = (frequency, type, period, scope) => reportFileName(frequency, type, period).replace('.pdf', scope === 'current' ? '_to_date.pdf' : '.pdf');
+
+/** "Send Report Now": the schedule's latest completed period (or, with scope "current", the period so far), emailed to its recipients. */
+export async function runScheduleNow(actor, id, { period: scope = 'previous' } = {}) {
   const s = await requireSchedule(id);
   const recipients = await validateRecipients(s.recipients);
   if (!recipients.to.length) throw ApiError.validation('Add at least one primary recipient first.', { recipients: 'Required' });
-  const period = periodFor(s.frequency, new Date(), s.timezone);
+  const period = periodFor(s.frequency, new Date(), s.timezone, scope);
   const { rows } = await withTransaction(async (db) => {
     const res = await db.query(
       `INSERT INTO generated_reports (schedule_id, report_type, frequency, trigger, title, period_start, period_end, filters, scope_key, options, recipients, generated_by)
        VALUES ($1, $2, $3, 'manual', $4, $5, $6, $7, 'all', $8, $9, $10) RETURNING id`,
-      [s.id, s.report_type, s.frequency, `${s.frequency[0].toUpperCase()}${s.frequency.slice(1)} Management Report`, period.start, period.end,
+      [s.id, s.report_type, s.frequency, reportTitle(s.frequency, scope), period.start, period.end,
         { ...s.filters, preset: 'custom', from: period.start, to: period.end }, s.options, recipients, actor.id],
     );
     await audit(db, actor.id, res.rows[0].id, 'schedule.run_now', { scheduleId: s.id, period });
@@ -290,31 +302,55 @@ export async function runScheduleNow(actor, id) {
 }
 
 /** Preview / sample: render the schedule's PDF for its latest completed period, without storing or emailing it. */
-export async function previewSchedule(actor, id) {
+export async function previewSchedule(actor, id, { period: scope = 'previous' } = {}) {
   const s = await requireSchedule(id);
-  const period = periodFor(s.frequency, new Date(), s.timezone);
+  const period = periodFor(s.frequency, new Date(), s.timezone, scope);
   const filters = { ...s.filters, preset: 'custom', from: period.start, to: period.end };
   const data = await collectReportData(s.report_type, filters, { all: true, role: 'admin' });
-  const title = `${s.frequency[0].toUpperCase()}${s.frequency.slice(1)} Management Report (Preview)`;
+  const title = `${reportTitle(s.frequency, scope)} (Preview)`;
   const pdf = await renderReportPdf(s.report_type, data, {
     title, period, timezone: s.timezone, generatedAt: new Date().toISOString(), generatedBy: actor.fullName ?? 'Administrator', filterText: 'Preview — not stored or emailed',
   }, s.options);
   await audit(pool, actor.id, null, 'schedule.previewed', { scheduleId: id, period });
-  return { pdf, fileName: reportFileName(s.frequency, s.report_type, period).replace('.pdf', '_PREVIEW.pdf') };
+  return { pdf, fileName: scopedFileName(s.frequency, s.report_type, period, scope).replace('.pdf', '_PREVIEW.pdf') };
 }
 
-/** Test email: template + a live summary, to one authorised address, without attachments. */
-export async function sendTestEmail(actor, { to, scheduleId }) {
+/**
+ * Test email: the real email (template + live summary) with the full report PDF attached — charts,
+ * tables and sections as the schedule's options say — to one authorised address. Nothing is stored.
+ */
+export async function sendTestEmail(actor, { to, scheduleId, period: scope = 'previous' }) {
   const valid = await validateRecipients({ to: [to] });
   const s = scheduleId ? await requireSchedule(scheduleId) : null;
-  const period = periodFor(s?.frequency ?? 'weekly', new Date(), s?.timezone);
-  const data = await collectReportData('dashboard', { ...(s?.filters ?? {}), preset: 'custom', from: period.start, to: period.end }, { all: true, role: 'admin' });
-  const message = renderReportEmail({
-    summary_data: data.summary, period_start: period.start, period_end: period.end, frequency: s?.frequency ?? 'weekly', title: 'Management Report', options: s?.options ?? {},
+  const frequency = s?.frequency ?? 'weekly';
+  const reportType = s?.report_type ?? 'management';
+  const timezone = s?.timezone ?? env.APP_TIMEZONE;
+  const period = periodFor(frequency, new Date(), timezone, scope);
+  const filters = { ...(s?.filters ?? {}), preset: 'custom', from: period.start, to: period.end };
+  const [summaryData, reportData] = await Promise.all([
+    collectReportData('dashboard', filters, { all: true, role: 'admin' }),
+    collectReportData(reportType, filters, { all: true, role: 'admin' }),
+  ]);
+  const title = reportTitle(frequency, scope);
+  const summary = { ...summaryData.summary };
+  // Monthly emails also carry the pending-work PDF.
+  if (frequency === 'monthly') summary.pendingWork = { ...(await getPendingWork({ filters: normalizeFilters(filters) })), scopeText: 'All hostels and categories' };
+  const testReport = { summary_data: summary, period_start: period.start, period_end: period.end, frequency, title: 'Management Report', options: s?.options ?? {} };
+  const message = renderReportEmail(testReport);
+  const pending = await pendingAttachment(testReport);
+  const pdf = await renderReportPdf(reportType, reportData, {
+    title: `${title} (Test)`, period, timezone, generatedAt: new Date().toISOString(), generatedBy: actor.fullName ?? 'Administrator', filterText: 'Test email — not stored',
+  }, s?.options ?? {});
+  const fileName = scopedFileName(frequency, reportType, period, scope).replace('.pdf', '_TEST.pdf');
+  const outcome = await sendEmail({
+    to: valid.to[0],
+    subject: `[TEST] ${message.subject}`,
+    text: `[This is a test email.]\n\n${message.text}`,
+    html: message.html,
+    attachments: [{ filename: fileName, content: pdf, contentType: 'application/pdf' }, ...(pending ? [{ ...pending, filename: pending.filename.replace('.pdf', '_TEST.pdf') }] : [])],
   });
-  const outcome = await sendEmail({ to: valid.to[0], subject: `[TEST] ${message.subject}`, text: `[This is a test email. The real report has the PDF attached.]\n\n${message.text}`, html: message.html });
-  await audit(pool, actor.id, null, 'email.test_sent', { to: valid.to[0], skipped: Boolean(outcome.skipped) });
-  return { to: valid.to[0], status: outcome.skipped ? 'skipped' : 'accepted', transport: outcome.transport };
+  await audit(pool, actor.id, null, 'email.test_sent', { to: valid.to[0], skipped: Boolean(outcome.skipped), attachment: fileName, pendingWork: Boolean(pending) });
+  return { to: valid.to[0], status: outcome.skipped ? 'skipped' : 'accepted', transport: outcome.transport, attachment: fileName };
 }
 
 // ─── Settings ───────────────────────────────────────────────────────────────

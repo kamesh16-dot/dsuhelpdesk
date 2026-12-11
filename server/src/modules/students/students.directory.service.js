@@ -37,7 +37,8 @@ export const DIRECTORY_CTE = `
            ${ROOM_COLUMNS},
            (SELECT count(*) FROM complaints c WHERE c.student_id = u.id AND c.deleted_at IS NULL) AS complaint_count,
            s.roll_number, s.department_id, sch.id AS school_id, sch.name AS school_name, s.programme_id, prg.name AS programme_name,
-           s.batch_id, s.class_id, cls.name AS class_name, s.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name
+           s.batch_id, s.class_id, cls.name AS class_name, s.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name,
+           s.verification_method
       FROM students s
       JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
       LEFT JOIN student_registry sr ON sr.id = s.registry_id OR (s.registry_id IS NULL AND sr.register_number = s.register_number)
@@ -59,7 +60,8 @@ export const DIRECTORY_CTE = `
            CASE WHEN sr.is_active THEN 'awaiting_registration' ELSE 'inactive' END, NULL, sr.created_at, sr.bed_number, NULL,
            sr.source, FALSE, ${ROOM_COLUMNS}, 0,
            sr.roll_number, sr.department_id, sch.id AS school_id, sch.name AS school_name, sr.programme_id, prg.name AS programme_name,
-           sr.batch_id, sr.class_id, cls.name AS class_name, sr.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name
+           sr.batch_id, sr.class_id, cls.name AS class_name, sr.academic_year_id, mt.mentor_id, mu.full_name AS mentor_name,
+           NULL::text AS verification_method
       FROM student_registry sr
       ${ROOM_JOINS('sr.allocated_room_id')}
       LEFT JOIN academic_departments dep ON dep.id = sr.department_id

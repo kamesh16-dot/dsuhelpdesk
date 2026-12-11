@@ -104,3 +104,25 @@ describe('Hostel-scoped complaint dialogs', () => {
     expect(options.some((o) => o.includes('All Hostels Supervisor'))).toBe(true);
   });
 });
+
+describe('Report recipient picker', () => {
+  it('adds a typed address when the box loses focus, without pressing Add', async () => {
+    const { default: RecipientPicker } = await import('@/features/reports/components/RecipientPicker.jsx');
+    function Harness() {
+      const [value, setValue] = useState({ to: [], cc: [], bcc: [] });
+      return (
+        <>
+          <RecipientPicker value={value} onChange={setValue} allowed={[{ email: 'supervisor.food@example.com', name: 'A. Nirmala', kind: 'supervisor' }]} />
+          <button type="button">Save settings</button>
+          <output data-testid="to">{value.to.join(',')}</output>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(screen.getByLabelText('Add Primary recipients (To)'), 'supervisor.food@example.com');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.getByTestId('to').textContent).toBe('supervisor.food@example.com');
+    expect(screen.getByLabelText('Add Primary recipients (To)').value).toBe('');
+  });
+});

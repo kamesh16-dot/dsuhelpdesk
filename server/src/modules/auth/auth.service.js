@@ -214,10 +214,10 @@ export async function requestPasswordReset({ identifier }, meta) {
   try {
     await sendEmail({
       to: candidate.email,
-      subject: 'Reset your DSU Help Desk password',
+      subject: 'Reset your DSU Hostel360 password',
       text:
         `Hi ${candidate.full_name},\n\n` +
-        'We received a request to reset the password for your DSU Help Desk account (Dhanalakshmi Srinivasan University).\n\n' +
+        'We received a request to reset the password for your DSU Hostel360 account (Dhanalakshmi Srinivasan University).\n\n' +
         `Reset your password: ${link}\n\n` +
         `This link expires in ${env.PASSWORD_RESET_TTL_MINUTES} minutes and can be used once. ` +
         "If you didn't request this, you can ignore this email — your password won't change.",

@@ -85,7 +85,7 @@ function tablePdf({ title, subtitle, headers, rows }) {
     for (let i = range.start; i < range.start + range.count; i += 1) {
       doc.switchToPage(i);
       doc.font('Helvetica').fontSize(7).fillColor('#64748b')
-        .text(`DSU Hostel Help Desk · ${ascii(title)} · Page ${i + 1} of ${range.count}`, left, doc.page.height - 30, { width, align: 'center', lineBreak: false });
+        .text(`DSU Hostel360 · ${ascii(title)} · Page ${i + 1} of ${range.count}`, left, doc.page.height - 30, { width, align: 'center', lineBreak: false });
     }
     doc.end();
   });

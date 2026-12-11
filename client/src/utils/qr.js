@@ -47,7 +47,7 @@ export async function downloadQrPoster({ url, title, subtitle, filename }) {
   ctx.fillText(subtitle, 600, 1275);
   ctx.fillStyle = '#3538cd';
   ctx.font = '600 40px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText('Scan to register · DSU Help Desk', 600, 1420);
+  ctx.fillText('Scan to register · DSU Hostel360', 600, 1420);
 
   const link = document.createElement('a');
   link.href = canvas.toDataURL('image/png');

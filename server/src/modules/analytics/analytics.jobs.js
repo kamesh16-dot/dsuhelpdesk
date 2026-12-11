@@ -7,10 +7,11 @@ import { openReadStream, removeFile, saveFile } from '../../integrations/storage
 import { ApiError } from '../../utils/ApiError.js';
 import { logger } from '../../utils/logger.js';
 import { maskEmail } from '../../utils/mask.js';
-import { addDaysIso, isoWeekday, monthPeriod, zonedIsoDate, zonedWallTimeToUtc } from '../../utils/time.js';
+import { addDaysIso, formatInstitutionDateTime, isoWeekday, monthPeriod, zonedIsoDate, zonedWallTimeToUtc } from '../../utils/time.js';
 import { getAnalyticsSettings } from '../settings/settings.service.js';
 import { filtersKey, normalizeFilters } from './analytics.filters.js';
 import { findings, periodText, renderReportPdf, reportFileName, TYPE_TITLES } from './analytics.pdf.js';
+import { getPendingWork, pendingWorkFileName, renderPendingWorkPdf } from './analytics.pending.js';
 import {
   getComplaintReport, getDashboard, getFeedbackReport, getHostelReport, getMaintenanceReport, getStaffReport,
 } from './analytics.service.js';
@@ -161,9 +162,15 @@ export function kickQueue() {
 // ─── Schedules ──────────────────────────────────────────────────────────────
 
 /** The completed period a run at `at` reports on (previous Mon–Sun week, month or year). */
-export function periodFor(frequency, at, timeZone = env.APP_TIMEZONE) {
+export function periodFor(frequency, at, timeZone = env.APP_TIMEZONE, scope = 'previous') {
   const today = zonedIsoDate(at, timeZone);
   const [y, m] = today.split('-').map(Number);
+  // "current": the period in progress, from its first day up to today (e.g. 1–10 Dec for a monthly report).
+  if (scope === 'current') {
+    if (frequency === 'weekly') return { start: addDaysIso(today, 1 - isoWeekday(today)), end: today };
+    if (frequency === 'monthly') return { start: `${today.slice(0, 7)}-01`, end: today };
+    return { start: `${y}-01-01`, end: today };
+  }
   if (frequency === 'weekly') {
     const monday = addDaysIso(today, 1 - isoWeekday(today));
     return { start: addDaysIso(monday, -7), end: addDaysIso(monday, -1) };
@@ -300,6 +307,10 @@ async function generate(row, settings) {
   const pdf = await renderReportPdf(row.report_type, data, meta, row.options);
   const key = await saveFile(pdf, { prefix: 'reports', ext: 'pdf' });
   const summary = { ...data.summary, kpis: data.kpis.map(({ key: k, label, value, previous, change, unit }) => ({ key: k, label, value, previous, change, unit })), findings: findings(data) };
+  // Monthly emails carry a second PDF with the pending work; snapshot it now so every delivery shows the same figures.
+  if (row.frequency === 'monthly') {
+    summary.pendingWork = { ...(await getPendingWork({ scope, filters })), scopeText: await describeFilters({ ...filters, status: undefined }) };
+  }
   const recipients = Object.values(row.recipients ?? {}).flat().length;
   await withTransaction(async (db) => {
     // If a stale-lock recovery already finished this report, keep the first file.
@@ -345,7 +356,7 @@ export function renderReportEmail(report) {
   const s = report.summary_data ?? {};
   const label = periodText({ start: toIso(report.period_start), end: toIso(report.period_end) });
   const kind = FREQ_LABEL[report.frequency] ? `${FREQ_LABEL[report.frequency]} Management Report` : report.title;
-  const subject = (report.options?.subject?.trim() || 'DSU Hostel Help Desk | {report} | {period}').replace('{report}', kind).replace('{period}', label);
+  const subject = (report.options?.subject?.trim() || 'DSU Hostel360 | {report} | {period}').replace('{report}', kind).replace('{period}', label);
   const intro = report.options?.message?.trim() || 'Please find attached the hostel maintenance and complaint management report for the specified reporting period.';
   const hours = (v) => (v === null || v === undefined ? 'Not available' : `${v} hours`);
   const lines = [
@@ -357,11 +368,16 @@ export function renderReportEmail(report) {
     ['Resolution rate', s.resolution_rate === null || s.resolution_rate === undefined ? 'Not available' : `${s.resolution_rate}%`],
     ['Average resolution time', hours(s.avg_resolution_hours)],
   ];
+  const pw = s.pendingWork;
+  const pendingNote = pw
+    ? `A second PDF lists the pending work only: ${pw.totals.pending} open complaint(s), ${pw.totals.overdue} of them overdue, by category (as of ${formatInstitutionDateTime(pw.asOf, pw.timezone)}).`
+    : null;
   const text = [
     'Dear Management Team,', '', intro, '', `Reporting period: ${label}`, '', 'Report Summary:', '',
     ...lines.map(([k, v]) => `- ${k}: ${v}`), '',
     'The attached PDF contains detailed graphical analytics, hostel performance, maintenance statistics, and operational insights.', '',
-    'Regards,', 'DSU Hostel Help Desk', 'Automated Reporting System',
+    ...(pendingNote ? [pendingNote, ''] : []),
+    'Regards,', 'DSU Hostel360', 'Automated Reporting System',
   ].join('\n');
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = `<!doctype html><html><body style="margin:0;background:#f4f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#191919">
@@ -375,10 +391,20 @@ export function renderReportEmail(report) {
 ${lines.map(([k, v]) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eceef3;color:#666666">${esc(k)}</td><td align="right" style="padding:8px 0;border-bottom:1px solid #eceef3;font-weight:700">${esc(v)}</td></tr>`).join('')}
 </table>
 <p style="margin:16px 0">The attached PDF contains detailed graphical analytics, hostel performance, maintenance statistics, and operational insights.</p>
-<p style="margin:0">Regards,<br>DSU Hostel Help Desk<br>Automated Reporting System</p></td></tr>
+${pendingNote ? `<p style="margin:0 0 16px">${esc(pendingNote)}</p>` : ''}
+<p style="margin:0">Regards,<br>DSU Hostel360<br>Automated Reporting System</p></td></tr>
 <tr><td style="padding:12px 24px;background:#f7f7f9;font-size:11px;color:#666666">Confidential: intended only for authorised university staff.</td></tr>
 </table></td></tr></table></body></html>`;
   return { subject, text, html };
+}
+
+/** The pending-work PDF for a report whose summary holds a pending-work snapshot (monthly reports), else null. */
+export async function pendingAttachment(report) {
+  const snapshot = report.summary_data?.pendingWork;
+  if (!snapshot) return null;
+  const period = periodText({ start: toIso(report.period_start), end: toIso(report.period_end) });
+  const content = await renderPendingWorkPdf(snapshot, { scopeText: snapshot.scopeText, periodText: period });
+  return { filename: pendingWorkFileName(snapshot), content, contentType: 'application/pdf' };
 }
 
 const toIso = (d) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d).slice(0, 10));
@@ -405,11 +431,13 @@ export async function processDeliveryQueue({ limit = 10 } = {}) {
       try {
         if (!files.has(row.report_id)) {
           const report = (await db.query('SELECT * FROM generated_reports WHERE id = $1', [row.report_id])).rows[0];
-          files.set(row.report_id, { report, pdf: await readStored(row.file_path) });
+          files.set(row.report_id, { report, pdf: await readStored(row.file_path), pending: await pendingAttachment(report) });
         }
-        const { report, pdf } = files.get(row.report_id);
+        const { report, pdf, pending } = files.get(row.report_id);
         const message = renderReportEmail(report);
-        const outcome = await sendEmail({ to: row.recipient_email, ...message, attachments: [{ filename: row.file_name, content: pdf, contentType: 'application/pdf' }] });
+        const attachments = [{ filename: row.file_name, content: pdf, contentType: 'application/pdf' }];
+        if (pending) attachments.push(pending);
+        const outcome = await sendEmail({ to: row.recipient_email, ...message, attachments });
         const status = outcome.skipped ? 'skipped' : 'accepted';
         await db.query(
           `UPDATE report_delivery_logs SET delivery_status = $2, attempt_count = attempt_count + 1, last_attempt_at = now(), error_message = $3,

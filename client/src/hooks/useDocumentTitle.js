@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-const APP_NAME = 'DSU Help Desk';
+const APP_NAME = 'DSU Hostel360';
 
 export function useDocumentTitle(title) {
   useEffect(() => {

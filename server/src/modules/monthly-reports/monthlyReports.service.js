@@ -9,6 +9,7 @@ import { pageMeta, pagination } from '../../utils/request.js';
 import { formatInstitutionDateTime, previousMonthPeriod, zonedParts } from '../../utils/time.js';
 import { recordAdminAction } from '../audit/audit.service.js';
 import { getReportSchedule } from '../settings/settings.service.js';
+import { getPendingWork, pendingWorkFileName, renderPendingWorkPdf } from '../analytics/analytics.pending.js';
 import { computeReport } from './reportMetrics.js';
 import { periodLabel, reportFileName, reportToCsv, reportToPdf } from './reportExport.js';
 
@@ -79,6 +80,13 @@ export async function listReports(query) {
   return { items: rows.map((row) => reportDto(row)), meta: pageMeta(page, rows[0]?.total_count ?? 0) };
 }
 
+/** The pending-work complaint list only feeds the emailed PDF; the screen gets its totals. */
+function withoutPendingList(data) {
+  if (!data?.pendingWork) return data;
+  const { items: _items, ...pendingWork } = data.pendingWork;
+  return { ...data, pendingWork };
+}
+
 async function requireReport(id, db = pool) {
   const { rows } = await db.query(`${SELECT} WHERE m.id = $1`, [id]);
   if (!rows[0]) throw ApiError.notFound('Report not found.', 'REPORT_NOT_FOUND');
@@ -102,7 +110,7 @@ export async function getReport(id) {
     ),
   ]);
   return reportDto(row, {
-    data: row.status === 'ready' ? row.data : null,
+    data: row.status === 'ready' ? withoutPendingList(row.data) : null,
     deliveryHistory: deliveries.rows.map((d) => ({
       id: d.id,
       batch: d.batch,
@@ -135,7 +143,7 @@ export async function generateManualReport(actor, { from, to, hostelId, sendEmai
     [from, to, isFullMonth(from, to) ? 'monthly' : 'custom', hostelId ?? null, actor.id],
   );
   const id = rows[0].id;
-  await fillReport(id, { periodStart: from, periodEnd: to, hostelId: hostelId ?? null });
+  await fillReport(id, { periodStart: from, periodEnd: to, hostelId: hostelId ?? null }, { withPendingWork: isFullMonth(from, to) });
   await withTransaction((db) =>
     recordAdminAction(db, actor, {
       action: 'report.generated',
@@ -149,9 +157,20 @@ export async function generateManualReport(actor, { from, to, hostelId, sendEmai
   return getReport(id);
 }
 
-async function fillReport(id, params) {
+/**
+ * Monthly reports also snapshot the pending work (complaints still open now,
+ * overdue by category); it is emailed as a second PDF.
+ */
+async function fillReport(id, params, { withPendingWork = false } = {}) {
   try {
     const data = await computeReport(params);
+    if (withPendingWork) {
+      const hostelName = params.hostelId ? (await pool.query('SELECT name FROM hostels WHERE id = $1', [params.hostelId])).rows[0]?.name : null;
+      data.pendingWork = {
+        ...(await getPendingWork({ filters: { hostelId: params.hostelId ?? undefined } })),
+        scopeText: hostelName ? `Hostel: ${hostelName}` : 'All hostels and categories',
+      };
+    }
     await pool.query(`UPDATE monthly_reports SET status = 'ready', data = $2, error = NULL, generated_at = now() WHERE id = $1`, [id, data]);
   } catch (err) {
     logger.error(`Report ${id} generation failed`, err);
@@ -186,7 +205,7 @@ export async function runScheduledReport(now = new Date()) {
   if (!rows[0]) return { status: 'already_generated', period };
   const id = rows[0].id;
   try {
-    await fillReport(id, { periodStart: period.start, periodEnd: period.end, hostelId: null });
+    await fillReport(id, { periodStart: period.start, periodEnd: period.end, hostelId: null }, { withPendingWork: true });
   } catch {
     return { status: 'failed', period, reportId: id };
   }
@@ -263,10 +282,13 @@ export async function processReportDeliveries({ limit = 10 } = {}) {
       try {
         if (!cache.has(row.report_id)) {
           const report = (await db.query('SELECT data FROM monthly_reports WHERE id = $1', [row.report_id])).rows[0].data;
-          cache.set(row.report_id, { report, pdf: await reportToPdf(report), csv: reportToCsv(report) });
+          const pending = report.pendingWork
+            ? await renderPendingWorkPdf(report.pendingWork, { scopeText: report.pendingWork.scopeText, periodText: periodLabel(report.period) })
+            : null;
+          cache.set(row.report_id, { report, pdf: await reportToPdf(report), csv: reportToCsv(report), pending });
         }
-        const { report, pdf, csv } = cache.get(row.report_id);
-        const outcome = await sendEmail(renderReportEmail(row, report, pdf, csv));
+        const { report, pdf, csv, pending } = cache.get(row.report_id);
+        const outcome = await sendEmail(renderReportEmail(row, report, pdf, csv, pending));
         const status = outcome.skipped ? 'skipped' : 'sent';
         await db.query(
           `UPDATE report_deliveries SET status = $2, attempts = attempts + 1, last_error = NULL, sent_at = CASE WHEN $2 = 'sent' THEN now() END WHERE id = $1`,
@@ -287,8 +309,9 @@ export async function processReportDeliveries({ limit = 10 } = {}) {
   });
 }
 
-function renderReportEmail(row, report, pdf, csv) {
+function renderReportEmail(row, report, pdf, csv, pending) {
   const s = report.summary;
+  const pw = report.pendingWork;
   const label = periodLabel(report.period);
   const text = [
     `Dear ${row.recipient_name ?? 'Sir/Madam'},`,
@@ -304,11 +327,14 @@ function renderReportEmail(row, report, pdf, csv) {
     `Average resolution time: ${s.avgResolutionHours ?? '—'} hours`,
     `Average student rating: ${s.avgRating ?? '—'}`,
     '',
+    ...(pending
+      ? [`Pending work (attached separately): ${pw.totals.pending} open complaint(s), ${pw.totals.overdue} overdue, by category, as of ${formatInstitutionDateTime(pw.asOf)}.`, '']
+      : []),
     `Generated: ${formatInstitutionDateTime(report.generatedAt)} (${report.period.timezone})`,
     `Full report: ${env.appPublicUrl}/admin/monthly-reports`,
     '',
     'Regards,',
-    'Hostel Help Desk System',
+    'DSU Hostel360',
   ].join('\n');
   return {
     to: row.recipient_email,
@@ -320,6 +346,7 @@ function renderReportEmail(row, report, pdf, csv) {
     attachments: [
       { filename: reportFileName(report, 'pdf'), content: pdf, contentType: 'application/pdf' },
       { filename: reportFileName(report, 'csv'), content: csv, contentType: 'text/csv' },
+      ...(pending ? [{ filename: pendingWorkFileName(pw), content: pending, contentType: 'application/pdf' }] : []),
     ],
   };
 }

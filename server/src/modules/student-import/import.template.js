@@ -37,14 +37,14 @@ function studentsSheet(withSamples) {
   ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: lastRow, c: TEMPLATE_COLUMNS.length - 1 } });
   ws['!cols'] = TEMPLATE_COLUMNS.map(([field]) => ({ wch: ['full_name', 'department', 'email'].includes(field) ? 32 : 16 }));
   if (withSamples) {
-    ws.A2.c = [{ a: 'DSU Hostel Help Desk', t: 'EXAMPLE ROW: delete rows 2–3 before importing. Example rows are rejected by the import.' }];
+    ws.A2.c = [{ a: 'DSU Hostel360', t: 'EXAMPLE ROW: delete rows 2–3 before importing. Example rows are rejected by the import.' }];
     ws.A2.c.hidden = false;
   }
   return ws;
 }
 
 const INSTRUCTIONS = [
-  ['DSU Hostel Help Desk: student import template'],
+  ['DSU Hostel360: student import template'],
   [],
   ['Required columns', 'Student Name, Roll Number (the register number), Email, Phone Number, Department, Academic Year'],
   ['Room columns', 'Hostel Name, Block and Room Number together allocate a room. Leave all three empty if the student will choose a room when registering by QR code. Floor is optional and, if given, must match the room.'],

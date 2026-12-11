@@ -10,6 +10,7 @@ import {
   computeNextRun, periodFor, processDeliveryQueue, processReportQueue, purgeExpiredReports, runDueSchedules,
 } from '../src/modules/analytics/analytics.jobs.js';
 import { reportFileName } from '../src/modules/analytics/analytics.pdf.js';
+import { getPendingWork, renderPendingWorkPdf } from '../src/modules/analytics/analytics.pending.js';
 import { clearAnalyticsCache, pctChange } from '../src/modules/analytics/analytics.service.js';
 import { bearer, loginAs } from './helpers/fixtures.js';
 import { resetTestDatabase } from './helpers/testDb.js';
@@ -205,12 +206,35 @@ describe('PDF generation, history and email', () => {
     const sent = await processDeliveryQueue();
     assert.equal(sent.accepted, 2);
     const mail = testOutbox.slice(before)[0];
-    assert.match(mail.subject, /^DSU Hostel Help Desk \| Complete Management Report \| /);
+    assert.match(mail.subject, /^DSU Hostel360 \| Complete Management Report \| /);
     assert.match(mail.text, /^Dear Management Team,/);
     assert.match(mail.text, /- Total complaints: 2/);
     assert.match(mail.html, /<table/);
     assert.equal(mail.attachments[0].contentType, 'application/pdf');
     assert.equal((await processDeliveryQueue()).accepted, 0, 'nothing is sent twice');
+
+    // A test email carries the full PDF report too (it used to arrive without it).
+    const schedule = (await api.get(admin, '/api/reports/schedules')).body.data[0];
+    const beforeTest = testOutbox.length;
+    const test = await api.post(admin, '/api/reports/email/test', { to: 'admin2@example.com', scheduleId: schedule.id });
+    assert.equal(test.status, 200, JSON.stringify(test.body));
+    const testMail = testOutbox.slice(beforeTest)[0];
+    assert.match(testMail.subject, /^\[TEST\] /);
+    assert.equal(testMail.attachments.length, 1);
+    assert.equal(testMail.attachments[0].contentType, 'application/pdf');
+    assert.match(testMail.attachments[0].filename, /_TEST\.pdf$/);
+    assert.equal(testMail.attachments[0].content.subarray(0, 5).toString(), '%PDF-');
+
+    // "This month so far": the current month from the 1st up to today, named as such.
+    const beforeCurrent = testOutbox.length;
+    const current = await api.post(admin, '/api/reports/email/test', { to: 'admin2@example.com', scheduleId: schedule.id, period: 'current' });
+    assert.equal(current.status, 200, JSON.stringify(current.body));
+    const currentMail = testOutbox.slice(beforeCurrent)[0];
+    assert.match(currentMail.attachments[0].filename, /_to_date_TEST\.pdf$/);
+    assert.equal((await api.post(admin, '/api/reports/email/test', { to: 'admin2@example.com', scheduleId: schedule.id, period: 'next' })).status, 422);
+    const preview = await api.get(admin, `/api/reports/schedules/${schedule.id}/preview?period=current&download=1`);
+    assert.equal(preview.status, 200);
+    assert.match(preview.headers['content-disposition'], /_to_date_PREVIEW\.pdf/);
     assert.equal((await pool.query('SELECT status FROM generated_reports WHERE id = $1', [reportId])).rows[0].status, 'sent');
   });
 
@@ -292,6 +316,43 @@ describe('Schedules', () => {
     const result = await processReportQueue({ limit: 10 });
     assert.equal(result.failed, 0);
   });
+
+  it('monthly emails attach a second PDF with only the pending work, overdue by category', async () => {
+    // The open plumbing complaint is two days past its due time; the electrical one is resolved.
+    await pool.query(`UPDATE complaints SET due_at = now() - interval '2 days' WHERE id = $1`, [openId]);
+    const snapshot = await getPendingWork();
+    assert.deepEqual(snapshot.totals, { pending: 1, overdue: 1, notDue: 0, overduePct: 100 });
+    assert.deepEqual(snapshot.byCategory.map((c) => [c.name, c.pending, c.overdue, c.d1to3]), [['Plumbing', 1, 1, 1]]);
+    assert.deepEqual(snapshot.items.map((i) => i.category), ['Plumbing'], 'resolved complaints are left out');
+    assert.equal((await renderPendingWorkPdf(snapshot)).subarray(0, 5).toString(), '%PDF-');
+    assert.equal((await renderPendingWorkPdf(await getPendingWork({ filters: { categoryId: categories.find((c) => c.name === 'Electrical').id } }))).subarray(0, 5).toString(), '%PDF-', 'an empty snapshot renders too');
+
+    const monthly = (await api.get(admin, '/api/reports/schedules')).body.data.find((s) => s.frequency === 'monthly');
+    await api.patch(admin, `/api/reports/schedules/${monthly.id}`, { enabled: true, recipients: { to: ['admin2@example.com'] } });
+    await pool.query(`UPDATE report_schedules SET next_run_at = now() - interval '1 minute' WHERE id = $1`, [monthly.id]);
+    assert.equal((await runDueSchedules()).queued, 1);
+    assert.equal((await processReportQueue()).failed, 0);
+    const before = testOutbox.length;
+    await processDeliveryQueue({ limit: 50 }); // also sends the weekly reports queued by the previous test
+    const sent = testOutbox.slice(before);
+    const mail = sent.find((m) => /^DSU_Monthly_Report_/.test(m.attachments[0].filename));
+    assert.ok(mail, 'the monthly report was emailed');
+    assert.ok(sent.filter((m) => m !== mail).every((m) => m.attachments.length === 1), 'weekly emails have no pending-work PDF');
+    assert.match(mail.attachments[1].filename, /^DSU_Pending_Work_as_of_\d{4}-\d{2}-\d{2}\.pdf$/);
+    assert.equal(mail.attachments[1].content.subarray(0, 5).toString(), '%PDF-');
+    assert.match(mail.text, /pending work only: 1 open complaint\(s\), 1 of them overdue/);
+
+    const history = (await api.get(admin, '/api/reports/history')).body.data.find((r) => r.frequency === 'monthly');
+    assert.equal(history.summary.pendingWork.totals.overdue, 1);
+    assert.equal(history.summary.pendingWork.items, undefined, 'the complaint list is not sent to the browser');
+
+    // Weekly emails stay as they were; a monthly test email carries both PDFs.
+    const weeklyRow = (await pool.query(`SELECT summary_data FROM generated_reports WHERE frequency = 'weekly' LIMIT 1`)).rows[0];
+    assert.equal(weeklyRow.summary_data.pendingWork, undefined);
+    const beforeTest = testOutbox.length;
+    assert.equal((await api.post(admin, '/api/reports/email/test', { to: 'admin2@example.com', scheduleId: monthly.id })).status, 200);
+    assert.deepEqual(testOutbox.slice(beforeTest)[0].attachments.map((a) => /Pending_Work/.test(a.filename)), [false, true]);
+  });
 });
 
 describe('Calendar rules (Asia/Kolkata)', () => {
@@ -300,6 +361,9 @@ describe('Calendar rules (Asia/Kolkata)', () => {
   it('weekly reports cover the previous Monday–Sunday week', () => {
     assert.deepEqual(periodFor('weekly', ist('2026-11-30T08:00:00')), { start: '2026-11-23', end: '2026-11-29' });
     assert.deepEqual(periodFor('weekly', ist('2027-01-04T08:00:00')), { start: '2026-12-28', end: '2027-01-03' });
+    assert.deepEqual(periodFor('monthly', ist('2026-12-10T08:00:00'), 'Asia/Kolkata', 'current'), { start: '2026-12-01', end: '2026-12-10' });
+    assert.deepEqual(periodFor('weekly', ist('2026-12-10T08:00:00'), 'Asia/Kolkata', 'current'), { start: '2026-12-07', end: '2026-12-10' });
+    assert.deepEqual(periodFor('yearly', ist('2026-12-10T08:00:00'), 'Asia/Kolkata', 'current'), { start: '2026-01-01', end: '2026-12-10' });
   });
 
   it('monthly and yearly reports cover the previous calendar month / year, including leap years', () => {

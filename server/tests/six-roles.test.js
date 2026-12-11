@@ -374,8 +374,16 @@ describe('Monthly reports', () => {
     assert.ok(result.sent >= 3);
     const email = testOutbox.slice(before)[0];
     assert.match(email.subject, /^Hostel Complaint Report \| /);
-    assert.deepEqual(email.attachments.map((a) => a.contentType), ['application/pdf', 'text/csv']);
+    assert.deepEqual(email.attachments.map((a) => a.contentType), ['application/pdf', 'text/csv', 'application/pdf']);
     assert.equal(email.attachments[0].content.subarray(0, 4).toString(), '%PDF');
+    // Third attachment: the pending work only (open complaints, overdue by category), snapshotted at generation.
+    assert.match(email.attachments[2].filename, /^DSU_Pending_Work_as_of_\d{4}-\d{2}-\d{2}\.pdf$/);
+    assert.equal(email.attachments[2].content.subarray(0, 4).toString(), '%PDF');
+    const stored = (await pool.query("SELECT data FROM monthly_reports WHERE trigger = 'scheduled'")).rows[0].data.pendingWork;
+    const open = (await pool.query("SELECT count(*) AS total FROM complaints WHERE deleted_at IS NULL AND status NOT IN ('resolved', 'verified', 'closed', 'rejected', 'cancelled')")).rows[0].total;
+    assert.equal(stored.totals.pending, open);
+    assert.equal(stored.byCategory.reduce((sum, c) => sum + c.pending, 0), open);
+    assert.match(email.text, new RegExp(`Pending work \\(attached separately\\): ${open} open complaint`));
     assert.deepEqual(await processReportDeliveries(), { sent: 0, skipped: 0, failed: 0 }, 'not sent twice');
   });
 

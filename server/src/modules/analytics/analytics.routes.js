@@ -138,10 +138,12 @@ router.delete('/schedules/:id', adminOnly, byId, async (req, res) => {
   await reports.deleteSchedule(actorFrom(req), req.validated.params.id);
   sendNoContent(res);
 });
-router.post('/schedules/:id/run', adminOnly, reportLimiter, byId, async (req, res) =>
-  sendCreated(res, await reports.runScheduleNow(actorFrom(req), req.validated.params.id), { message: 'Report submitted for email delivery.' }));
-router.get('/schedules/:id/preview', adminOnly, reportLimiter, byId, validate({ query: z.object({ download: z.enum(['1', 'true']).optional() }) }), async (req, res) => {
-  const { pdf, fileName } = await reports.previewSchedule(actorFrom(req), req.validated.params.id);
+// period: "previous" = the last completed week/month/year (default), "current" = the one in progress, up to today.
+const periodScope = z.enum(['previous', 'current'], { error: 'Choose the last full period or the current one' }).optional();
+router.post('/schedules/:id/run', adminOnly, reportLimiter, byId, validate({ body: z.object({ period: periodScope }).nullish().transform((v) => v ?? {}) }), async (req, res) =>
+  sendCreated(res, await reports.runScheduleNow(actorFrom(req), req.validated.params.id, req.validated.body), { message: 'Report submitted for email delivery.' }));
+router.get('/schedules/:id/preview', adminOnly, reportLimiter, byId, validate({ query: z.object({ download: z.enum(['1', 'true']).optional(), period: periodScope }) }), async (req, res) => {
+  const { pdf, fileName } = await reports.previewSchedule(actorFrom(req), req.validated.params.id, { period: q(req).period });
   res.set('Content-Type', 'application/pdf')
     .set('Content-Disposition', `${q(req).download ? 'attachment' : 'inline'}; filename="${fileName}"`)
     .send(pdf);
@@ -154,7 +156,7 @@ router.get('/delivery-logs', adminOnly, validate({
   sendSuccess(res, items, { meta });
 });
 
-router.post('/email/test', adminOnly, reportLimiter, validate({ body: z.object({ to: emailSchema, scheduleId: z.number().int().positive().optional() }) }), async (req, res) =>
+router.post('/email/test', adminOnly, reportLimiter, validate({ body: z.object({ to: emailSchema, scheduleId: z.number().int().positive().optional(), period: periodScope }) }), async (req, res) =>
   sendSuccess(res, await reports.sendTestEmail(actorFrom(req), req.body), { message: 'Test email submitted successfully.' }));
 
 const settingsSchema = z.object({

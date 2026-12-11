@@ -4,6 +4,7 @@ import request from 'supertest';
 import * as XLSX from 'xlsx';
 import { createApp } from '../src/app.js';
 import { closePool, pool } from '../src/config/db.js';
+import { testOutbox } from '../src/integrations/email/index.js';
 import { processPendingImports } from '../src/modules/student-import/import.service.js';
 import { bearer, hostelQrToken, loginAs } from './helpers/fixtures.js';
 import { resetTestDatabase } from './helpers/testDb.js';
@@ -135,6 +136,25 @@ describe('student academic links', () => {
     assert.deepEqual(list.body.data.map((s) => s.registerNumber), ['23CSE1004']);
     assert.equal(list.body.data[0].school.name, 'School of Engineering and Technology');
     assert.equal(list.body.data[0].mentor.name, 'Dr. N. Kavitha', 'the CSE year-3 class mentor');
+  });
+
+  it('a roster student who registers by QR keeps the class, programme, batch, session and roll number', async () => {
+    const added = await post('admin', '/api/admin/students', {
+      fullName: 'Lokesh Varadhan', registerNumber: '23CSE1099', email: 'lokesh.varadhan@example.com', mobile: '9876512345', department: 'Computer Science and Engineering',
+      academicYear: 3, classId: ids.class, rollNumber: 'CSE-23-99', academicYearId: ids.year,
+    });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    const started = await request(app).post('/api/registration/start').send({
+      hostelQrToken: await hostelQrToken('ABH'), blockCode: 'A', roomNumber: 'G03', fullName: 'Lokesh Varadhan', registerNumber: '23CSE1099',
+      department: 'Computer Science and Engineering', academicYear: 3, email: 'lokesh.varadhan@example.com', mobile: '9876512345',
+    });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const code = testOutbox.at(-1).text.match(/\b(\d{6})\b/)[1];
+    const done = await request(app).post('/api/registration/complete').send({ verificationId: started.body.data.verificationId, code, password: 'Hostel@2026' });
+    assert.equal(done.status, 201, JSON.stringify(done.body));
+    assert.deepEqual(await one("SELECT class_id, programme_id, batch_id, academic_year_id, roll_number, department_id FROM students WHERE register_number = '23CSE1099'"), {
+      class_id: ids.class, programme_id: ids.btech, batch_id: ids.batch, academic_year_id: ids.year, roll_number: 'CSE-23-99', department_id: ids.cse,
+    });
   });
 });
 

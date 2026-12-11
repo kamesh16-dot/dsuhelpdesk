@@ -47,7 +47,7 @@ export default function LoginPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Welcome back</h1>
-      <p className="mt-2 text-[15px] text-slate-500">Sign in to DSU Help Desk to report and track hostel maintenance issues.</p>
+      <p className="mt-2 text-[15px] text-slate-500">Sign in to DSU Hostel360 to report and track hostel maintenance issues.</p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
         {formError && (

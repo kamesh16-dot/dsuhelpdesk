@@ -28,7 +28,7 @@ function layout({ heading, intro, rows = [], note, buttonLabel, url }) {
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0">
         <tr><td style="padding:24px 28px 0">
-          <p style="margin:0;font-size:13px;font-weight:700;color:#3538cd">DSU Help Desk · Dhanalakshmi Srinivasan University</p>
+          <p style="margin:0;font-size:13px;font-weight:700;color:#3538cd">DSU Hostel360 · Dhanalakshmi Srinivasan University</p>
           <h1 style="margin:12px 0 6px;font-size:20px;line-height:1.3;color:#0f172a">${escapeHtml(heading)}</h1>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569">${escapeHtml(intro)}</p>
         </td></tr>
@@ -97,7 +97,7 @@ export function renderNotificationEmail(row) {
     to: row.destination,
     subject: row.title,
     text: `Hi ${row.full_name},\n\n${row.message}\n\nOpen: ${url}`,
-    html: layout({ heading: row.title, intro: row.message, buttonLabel: 'Open DSU Help Desk', url }),
+    html: layout({ heading: row.title, intro: row.message, buttonLabel: 'Open DSU Hostel360', url }),
   };
 }
 
@@ -136,11 +136,11 @@ function renderSubmissionEmail(row, data, url) {
     'Complaint Description:',
     data.description || data.title || '-',
     '',
-    'Please review the complaint through the Hostel Help Desk portal.',
+    'Please review the complaint through the DSU Hostel360 portal.',
     url,
     '',
     'Regards,',
-    'Hostel Help Desk System',
+    'DSU Hostel360',
   ].join('\n');
   return {
     to: row.destination,
@@ -148,7 +148,7 @@ function renderSubmissionEmail(row, data, url) {
     text,
     html: layout({
       heading: 'A new hostel complaint has been registered',
-      intro: 'Dear Sir/Madam, please review the complaint through the Hostel Help Desk portal.',
+      intro: 'Dear Sir/Madam, please review the complaint through the DSU Hostel360 portal.',
       rows: [
         ...details.map(([label, value]) => [
           label,
@@ -160,7 +160,7 @@ function renderSubmissionEmail(row, data, url) {
         ]),
         ['Description', `<span style="font-weight:400">${escapeHtml(data.description || data.title || '-')}</span>`],
       ],
-      note: 'Regards, Hostel Help Desk System',
+      note: 'Regards, DSU Hostel360',
       buttonLabel: 'Review complaint',
       url,
     }),

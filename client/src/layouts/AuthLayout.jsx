@@ -44,7 +44,7 @@ export default function AuthLayout({ wide = false }) {
           <img src="/dsu-logo.png" alt="" width={64} height={64} className="size-16 rounded-full bg-white p-1 shadow-lg" />
           <div className="leading-tight">
             <p className="text-lg font-bold tracking-tight">Dhanalakshmi Srinivasan University</p>
-            <p className="mt-0.5 text-sm font-medium text-brand-200">DSU Help Desk · Hostel Help &amp; Maintenance</p>
+            <p className="mt-0.5 text-sm font-medium text-brand-200">DSU Hostel360 · Hostel Help &amp; Maintenance</p>
           </div>
         </div>
 
@@ -70,7 +70,7 @@ export default function AuthLayout({ wide = false }) {
           </ul>
         </div>
 
-        <p className="relative text-xs text-brand-200/70">© {new Date().getFullYear()} Dhanalakshmi Srinivasan University · DSU Help Desk</p>
+        <p className="relative text-xs text-brand-200/70">© {new Date().getFullYear()} Dhanalakshmi Srinivasan University · DSU Hostel360</p>
       </aside>
 
       <main className="flex flex-col px-4 py-8 sm:px-8 lg:px-12">
@@ -78,7 +78,7 @@ export default function AuthLayout({ wide = false }) {
           <img src="/dsu-logo.png" alt="" width={48} height={48} className="size-12 rounded-full" />
           <div className="leading-tight">
             <p className="font-bold text-slate-900">Dhanalakshmi Srinivasan University</p>
-            <p className="text-xs font-medium text-slate-500">DSU Help Desk · Hostel Help &amp; Maintenance</p>
+            <p className="text-xs font-medium text-slate-500">DSU Hostel360 · Hostel Help &amp; Maintenance</p>
           </div>
         </div>
         <div className={`mx-auto my-auto w-full py-10 ${wide ? 'max-w-xl' : 'max-w-104'}`}>

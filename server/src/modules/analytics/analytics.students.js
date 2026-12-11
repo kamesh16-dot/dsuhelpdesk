@@ -56,9 +56,9 @@ export async function getStudentAnalytics(rawQuery, scope) {
             count(*) FILTER (WHERE room_id IS NULL AND account_status IN ('active', 'awaiting_registration')) AS without_room,
             count(*) FILTER (WHERE academic_status = 'graduated') AS graduated,
             count(*) FILTER (WHERE source = 'excel') AS excel,
-            count(*) FILTER (WHERE source = 'qr') AS qr,
+            count(*) FILTER (WHERE kind = 'account' AND verification_method = 'registry_otp') AS qr,
             count(*) FILTER (WHERE source = 'manual') AS manual,
-            count(*) FILTER (WHERE source = 'roster') AS roster,
+            count(*) FILTER (WHERE source IN ('roster', 'qr')) AS roster,
             count(*) FILTER (WHERE created_at >= ${db.t0} AND created_at < ${db.t1}) AS new_in_period,
             count(*) FILTER (WHERE created_at >= ${dp.t0} AND created_at < ${dp.t1}) AS new_previous
        FROM sel`,
@@ -70,12 +70,12 @@ export async function getStudentAnalytics(rawQuery, scope) {
   const byGroup = pool.query(
     `WITH ${DIRECTORY_CTE}, sel AS (SELECT * FROM dir ${hWhere})
      SELECT 'hostel' AS dim, COALESCE(hostel_code, 'No room') AS key, COALESCE(hostel_name, 'No room') AS label,
-            count(*) AS value, count(*) FILTER (WHERE kind = 'account') AS registered, count(*) FILTER (WHERE kind = 'roster') AS awaiting
+            count(*) AS value, count(*) FILTER (WHERE kind = 'account') AS registered, count(*) FILTER (WHERE account_status = 'awaiting_registration') AS awaiting
        FROM sel GROUP BY 2, 3
-     UNION ALL SELECT 'department', department, department, count(*), count(*) FILTER (WHERE kind = 'account'), count(*) FILTER (WHERE kind = 'roster') FROM sel GROUP BY 2, 3
-     UNION ALL SELECT 'year', academic_year::text, academic_year::text, count(*), count(*) FILTER (WHERE kind = 'account'), count(*) FILTER (WHERE kind = 'roster') FROM sel GROUP BY 2, 3
+     UNION ALL SELECT 'department', department, department, count(*), count(*) FILTER (WHERE kind = 'account'), count(*) FILTER (WHERE account_status = 'awaiting_registration') FROM sel GROUP BY 2, 3
+     UNION ALL SELECT 'year', academic_year::text, academic_year::text, count(*), count(*) FILTER (WHERE kind = 'account'), count(*) FILTER (WHERE account_status = 'awaiting_registration') FROM sel GROUP BY 2, 3
      UNION ALL SELECT 'status', account_status, account_status, count(*), 0, 0 FROM sel GROUP BY 2, 3
-     UNION ALL SELECT 'source', source, source, count(*), 0, 0 FROM sel GROUP BY 2, 3`,
+     UNION ALL SELECT 'source', CASE WHEN source = 'qr' THEN 'roster' ELSE source END, CASE WHEN source = 'qr' THEN 'roster' ELSE source END, count(*), 0, 0 FROM sel GROUP BY 2, 3`,
     h.values,
   );
 
@@ -168,11 +168,11 @@ export async function getStudentAnalytics(rawQuery, scope) {
       kpi('inactive', 'Inactive students', k.inactive),
       kpi('awaiting', 'Awaiting registration', k.awaiting, { info: 'Added manually or by import; not yet registered by QR' }),
       kpi('with_room', 'Students with rooms', k.with_room),
-      kpi('without_room', 'Students without rooms', k.without_room),
+      kpi('without_room', 'Students without rooms', k.without_room, { info: 'Active or awaiting registration; deactivated students are not counted' }),
       kpi('new', 'New students', k.new_in_period, { previous: k.new_previous, change: pct(k.new_in_period, k.new_previous), info: 'Accounts registered or roster entries added in the period' }),
-      kpi('excel', 'Excel-imported', k.excel),
-      kpi('qr', 'QR-registered', k.qr),
-      kpi('manual', 'Manually added', k.manual),
+      kpi('excel', 'Excel-imported', k.excel, { info: 'Student records that came from an Excel import' }),
+      kpi('qr', 'Registered by QR', k.qr, { info: 'Accounts created by scanning the hostel/room QR code and verifying the emailed code' }),
+      kpi('manual', 'Manually added', k.manual, { info: 'Student records added one by one by the hostel office' }),
       kpi('graduated', 'Graduated', k.graduated),
       kpi('occupancy', 'Hostel occupancy', totalBeds ? Math.round((usedBeds / totalBeds) * 1000) / 10 : null, { unit: '%', info: 'Occupied and reserved beds ÷ beds in active rooms' }),
       kpi('complaints', 'Student complaints', complaintTotals.current, { previous: complaintTotals.previous, change: pct(complaintTotals.current, complaintTotals.previous), info: `Raised in the period by ${complaintTotals.students} student(s)` }),
