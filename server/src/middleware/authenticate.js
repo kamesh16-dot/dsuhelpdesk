@@ -7,7 +7,7 @@ import { findActiveSessionUser } from '../modules/auth/auth.repository.js';
  * database, so logout, password changes and account deactivation take effect
  * immediately rather than when the JWT expires.
  *
- * Sets `req.user = { id, role, fullName, email, mustChangePassword, sessionId }`.
+ * Sets `req.user = { id, role, isSuperAdmin, fullName, email, mustChangePassword, sessionId }`.
  */
 export async function authenticate(req, _res, next) {
   const header = req.get('authorization') ?? '';
@@ -37,6 +37,7 @@ export async function authenticate(req, _res, next) {
   req.user = {
     id: user.id,
     role: user.role,
+    isSuperAdmin: user.is_super_admin === true,
     fullName: user.full_name,
     email: user.email,
     mustChangePassword: user.must_change_password,

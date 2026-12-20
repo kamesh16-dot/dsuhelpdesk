@@ -32,12 +32,6 @@ export function query(text, params, db = pool) {
   return db.query(text, params);
 }
 
-/** Run a query and return the first row, or null. */
-export async function queryOne(text, params, db = pool) {
-  const { rows } = await db.query(text, params);
-  return rows[0] ?? null;
-}
-
 /**
  * Run `fn` inside a transaction. The callback receives a client that must be
  * used for every query that belongs to the transaction.

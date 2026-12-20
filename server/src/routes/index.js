@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ACADEMIC_ROLES, CONSOLE_ROLES, ROLES } from '../constants/roles.js';
 import { authenticate } from '../middleware/authenticate.js';
-import { authorize } from '../middleware/authorize.js';
+import { authorize, requireSuperAdmin } from '../middleware/authorize.js';
 import authRoutes from '../modules/auth/auth.routes.js';
 import filesRoutes from '../modules/files/files.routes.js';
 import healthRoutes from '../modules/health/health.routes.js';
@@ -9,6 +9,7 @@ import notificationsRoutes from '../modules/notifications/notifications.routes.j
 import { deanRouter, hodRouter, adRouter, mentorRouter, outpassRouter, wardenRouter } from '../modules/outpass/outpass.routes.js';
 import analyticsRoutes from '../modules/analytics/analytics.routes.js';
 import registrationRoutes from '../modules/registration/registration.routes.js';
+import superAdminRoutes from '../modules/super-admin/superAdmin.routes.js';
 import adminRoutes from './admin.routes.js';
 import manageRoutes from './manage.routes.js';
 import staffRoutes from './staff.routes.js';
@@ -22,6 +23,7 @@ import studentRoutes from './student.routes.js';
  *   /api/files/*           signed, expiring links to protected files
  *   /api/notifications/*   any signed-in user — their own notifications only
  *   /api/admin/*           admin only           (role enforced here, at the router level)
+ *   /api/super-admin/*     the one super admin — every account, overview, overrides
  *   /api/manage/*          admin, warden, estate manager, supervisor — scoped to their hostels/departments
  *   /api/reports/*         Reports & Analytics — console roles (scoped) + staff (own performance only)
  *   /api/student/*         student only
@@ -45,6 +47,7 @@ router.use('/registration', registrationRoutes);
 router.use('/files', filesRoutes);
 router.use('/notifications', authenticate, authorize(), notificationsRoutes);
 router.use('/admin', authenticate, authorize(ROLES.ADMIN), adminRoutes);
+router.use('/super-admin', authenticate, authorize(ROLES.ADMIN), requireSuperAdmin, superAdminRoutes);
 router.use('/manage', authenticate, authorize(...CONSOLE_ROLES), manageRoutes);
 router.use('/reports', authenticate, authorize(...CONSOLE_ROLES, ROLES.STAFF), analyticsRoutes);
 router.use('/student', authenticate, authorize(ROLES.STUDENT), studentRoutes);

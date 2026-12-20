@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CircleCheckBig, Clock, Hammer, Inbox, KeyRound, Pencil, Power, RotateCcw, Star, Timer } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import ComplaintCardList from '@/components/complaints/ComplaintCardList.jsx';
@@ -9,6 +9,7 @@ import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
@@ -25,6 +26,7 @@ import { useLookups } from '../hooks/useLookups.js';
 export default function StaffDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const { data: staff, loading, error, reload } = useAsync((signal) => adminApi.staff.get(id, { signal }), [id]);
   const lookups = useLookups();
   const [editing, setEditing] = useState(false);
@@ -89,6 +91,15 @@ export default function StaffDetailPage() {
           <Button variant={staff.isActive ? 'danger' : 'success'} leftIcon={Power} onClick={() => setConfirm('status')}>
             {staff.isActive ? 'Deactivate' : 'Activate'}
           </Button>
+          {!staff.isActive && (
+            <DeleteButton
+              title={`Delete ${staff.fullName}?`}
+              message="The account is removed and can no longer sign in. Their complaint history is kept. Anyone with open assignments must be reassigned first."
+              success="Staff member deleted."
+              onDelete={() => adminApi.staff.remove(staff.id)}
+              onDeleted={() => navigate('/admin/staff')}
+            />
+          )}
         </div>
       </div>
 

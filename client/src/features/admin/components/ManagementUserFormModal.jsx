@@ -12,7 +12,7 @@ import EntityFormModal from './EntityFormModal.jsx';
 const SCOPE_HINT = {
   admin: 'Admins see everything; no scope needed.',
   warden: 'Wardens see complaints and students only in these hostels (or blocks). With no hostel they see nothing.',
-  estate_manager: 'Leave everything empty to oversee every department and hostel.',
+  estate_manager: 'Choose the departments and/or hostels this estate manager oversees, or tick “Covers all hostels and departments”.',
   supervisor: 'Supervisors receive complaints routed to these departments, and assign those departments’ staff. Add hostels to limit them to complaints from those hostels (e.g. Boys Hostel only); leave hostels empty for every hostel.',
   mentor: 'Choose the classes or students of this mentor under Faculty Assignments afterwards. With a home department, they can only mentor students of that department.',
   hod: 'Saving makes this person the HOD of their home department (if that department already has an HOD, they are replaced and waiting applications move to this person). They can only head their home department.',
@@ -82,6 +82,8 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
     academicDepartmentId: user?.academicDepartment?.id ? String(user.academicDepartment.id) : '',
     schoolId: user?.schools?.[0]?.id ? String(user.schools[0].id) : '',
     adDepartmentId: '',
+    // An existing estate manager without scopes already covers everything.
+    coversAllAreas: Boolean(user && user.role === 'estate_manager' && !user.hostelScopes?.length && !user.departments?.length),
   };
 
   const validate = (values) => {
@@ -91,6 +93,9 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
     const code = values.employeeCode.trim();
     if ((editing || code) && !/^[A-Za-z0-9-]{3,30}$/.test(code)) errors.employeeCode = 'Use 3–30 letters, digits or dashes';
     if (values.hostelScopes.some((scope) => !scope.hostelId)) errors.hostelScopes = 'Choose a hostel for every row, or remove the empty row';
+    if (values.role === 'estate_manager' && !values.hostelScopes.length && !values.departmentIds.length && !values.coversAllAreas) {
+      errors.departmentIds = 'Choose at least one department or hostel, or tick “Covers all hostels and departments”';
+    }
     return errors;
   };
 
@@ -105,6 +110,7 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
       designation: values.designation.trim() || (editing ? null : undefined),
       hostelScopes: usesHostels ? values.hostelScopes.map((scope) => ({ hostelId: Number(scope.hostelId), blockId: scope.blockId ? Number(scope.blockId) : null })) : [],
       departmentIds: usesDepartments ? values.departmentIds : [],
+      ...(values.role === 'estate_manager' && { coversAllAreas: values.coversAllAreas }),
       ...(homeRole(values.role) && { academicDepartmentId: values.academicDepartmentId ? Number(values.academicDepartmentId) : null }),
       ...(schoolRole(values.role) && !(editing && assignedSchool(values.role)) && values.schoolId && { schoolId: Number(values.schoolId) }),
       ...(!editing && values.role === 'ad' && values.adDepartmentId && { adDepartmentId: Number(values.adDepartmentId) }),
@@ -273,6 +279,17 @@ export default function ManagementUserFormModal({ open, user, defaultRole = 'war
                     );
                   })}
                 </div>
+                {role === 'estate_manager' && (
+                  <label className="mt-3 flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      className="size-4 rounded border-slate-300"
+                      checked={values.coversAllAreas}
+                      onChange={(event) => set('coversAllAreas')(event.target.checked)}
+                    />
+                    Covers all hostels and departments (only when no department or hostel is chosen)
+                  </label>
+                )}
               </FormField>
             )}
           </div>

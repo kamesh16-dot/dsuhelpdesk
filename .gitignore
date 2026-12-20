@@ -16,3 +16,10 @@ server/storage/test-uploads/
 
 # Local database backups
 backups/
+
+# Synthetic QA test accounts (holds passwords)
+QA_TEST_ACCOUNTS.md
+
+# Database dumps can hold personal data and password hashes: never commit them.
+*.sql.dump
+/hostel.sql

@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { reportsApi } from '@/api/reports.api.js';
 import Badge from '@/components/ui/Badge.jsx';
+import { tableSection } from '@/utils/csv.js';
 import { Card } from '@/components/ui/Card.jsx';
 import { Bars } from '../components/charts.jsx';
 import ReportPage from '../components/ReportPage.jsx';
@@ -52,7 +53,8 @@ export default function HostelPerformancePage() {
   ];
 
   return (
-    <ReportPage title="Hostel Performance" description="Hostel-wise complaint performance" reportType="hostels" report={report} period={data?.period}>
+    <ReportPage title="Hostel Performance" description="Hostel-wise complaint performance" reportType="hostels" report={report} period={data?.period}
+      csv={() => [tableSection(`${LEVEL_LABEL[level]}-wise statistics`, [...columns, { key: 'attention', label: 'Needs attention', csv: (r) => r.attention.join('; ') }], rows)]}>
       <nav aria-label="Drill-down" className="flex flex-wrap items-center gap-1 text-sm">
         {crumbs.map((c, i) => (
           <span key={c} className="flex items-center gap-1">

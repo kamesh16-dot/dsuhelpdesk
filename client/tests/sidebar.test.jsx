@@ -29,6 +29,16 @@ describe('sidebar modules', () => {
     expect(JSON.parse(localStorage.getItem('sidebar-open-groups'))).toMatchObject({ helpdesk: true });
   });
 
+  it('shows the Super Admin section and label to the super admin only', () => {
+    const { unmount } = sidebar('admin', '/admin', { user: { ...user, isSuperAdmin: true } });
+    expect(screen.getByRole('link', { name: 'Super Admin Overview' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'All Users' })).toBeTruthy();
+    expect(screen.getAllByText(/Super Admin/).length).toBeGreaterThan(0);
+    unmount();
+    sidebar('admin', '/admin');
+    expect(screen.queryByRole('link', { name: 'Super Admin Overview' })).toBeNull();
+  });
+
   it('opens Help Desk on a first visit to the dashboard', () => {
     sidebar('student', '/student');
     expect(toggle('Help Desk').getAttribute('aria-expanded')).toBe('true');

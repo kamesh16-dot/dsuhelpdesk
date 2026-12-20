@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Layers, ListPlus, Pencil, Plus, Power, Trash2, Users } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import { Dropdown, DropdownItem } from '@/components/ui/Dropdown.jsx';
 import EmptyState from '@/components/ui/EmptyState.jsx';
@@ -50,6 +51,7 @@ function RoomTile({ room }) {
 export default function HostelDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const { data: hostel, loading, error, reload } = useAsync((signal) => adminApi.hostels.get(id, { signal }), [id]);
   const [modal, setModal] = useState(null);
   const [confirm, setConfirm] = useState(null);
@@ -114,6 +116,13 @@ export default function HostelDetailPage() {
           >
             {hostel.isActive ? 'Deactivate' : 'Activate'}
           </Button>
+          <DeleteButton
+            title={`Delete ${hostel.name}?`}
+            message="Its blocks, floors and QR codes are removed with it. Delete its rooms first, and remove it from any manager's or staff member's scope."
+            success="Hostel deleted."
+            onDelete={() => adminApi.hostels.remove(hostel.id)}
+            onDeleted={() => navigate('/admin/hostels')}
+          />
           <Button leftIcon={Plus} onClick={() => setModal({ type: 'block' })}>
             Add block
           </Button>
@@ -183,7 +192,26 @@ export default function HostelDetailPage() {
                       </DropdownItem>
                       <DropdownItem
                         icon={Power}
-                        onClick={() => adminApi.hostels.updateBlock(block.id, { isActive: !block.isActive }).then(() => done(block.isActive ? 'Block deactivated.' : 'Block activated.')).catch((err) => toast.error(getErrorMessage(err)))}
+                        onClick={() =>
+                          setConfirm(
+                            block.isActive
+                              ? {
+                                  title: `Deactivate ${block.name}?`,
+                                  message: 'Students can no longer register for or be moved into its rooms. Current residents and their complaints are not affected, and you can activate the block again at any time.',
+                                  tone: 'danger',
+                                  label: 'Deactivate block',
+                                  run: () => adminApi.hostels.updateBlock(block.id, { isActive: false }),
+                                  success: 'Block deactivated.',
+                                }
+                              : {
+                                  title: `Activate ${block.name}?`,
+                                  message: 'Its active rooms become available for registration and room assignment again.',
+                                  label: 'Activate block',
+                                  run: () => adminApi.hostels.updateBlock(block.id, { isActive: true }),
+                                  success: 'Block activated.',
+                                },
+                          )
+                        }
                       >
                         {block.isActive ? 'Deactivate block' : 'Activate block'}
                       </DropdownItem>

@@ -203,6 +203,37 @@ const toHostelQrDto = (row) => ({
     : null,
 });
 
+/**
+ * Delete a hostel that has no rooms left and that nobody is assigned to
+ * (wardens / managers' scopes, maintenance staff). Its empty blocks and floors
+ * go with it and its registration QR code stops working. Soft delete: old
+ * complaints keep their hostel.
+ */
+export async function deleteHostel(actor, id) {
+  await withTransaction(async (db) => {
+    const hostel = await requireHostel(id, db);
+    const { rows } = await db.query(
+      `SELECT (SELECT count(*) FROM rooms r JOIN blocks b ON b.id = r.block_id WHERE b.hostel_id = $1 AND r.deleted_at IS NULL AND b.deleted_at IS NULL) AS rooms,
+              (SELECT string_agg(DISTINCT u.full_name, ', ') FROM management_hostel_scopes s JOIN users u ON u.id = s.user_id
+                WHERE s.hostel_id = $1 AND u.deleted_at IS NULL) AS managers,
+              (SELECT count(*) FROM maintenance_staff m JOIN users u ON u.id = m.user_id WHERE m.hostel_id = $1 AND u.deleted_at IS NULL) AS staff`,
+      [id],
+    );
+    const { rooms, managers, staff } = rows[0];
+    if (rooms > 0) throw ApiError.conflict(`${hostel.name} still has ${rooms} room(s). Delete its rooms first, or deactivate the hostel instead.`, 'HOSTEL_NOT_EMPTY');
+    if (managers) throw ApiError.conflict(`${hostel.name} is in the scope of ${managers}. Remove it from their accounts first.`, 'HOSTEL_IN_USE');
+    if (staff > 0) throw ApiError.conflict(`${staff} maintenance staff member(s) are based at ${hostel.name}. Move them first.`, 'HOSTEL_IN_USE');
+    await db.query('UPDATE floors SET deleted_at = now() WHERE deleted_at IS NULL AND block_id IN (SELECT id FROM blocks WHERE hostel_id = $1)', [id]);
+    await db.query('UPDATE blocks SET deleted_at = now() WHERE hostel_id = $1 AND deleted_at IS NULL', [id]);
+    await db.query("UPDATE hostel_qr_codes SET status = 'revoked' WHERE hostel_id = $1 AND status <> 'revoked'", [id]);
+    await db.query('UPDATE hostels SET deleted_at = now(), is_active = false WHERE id = $1', [id]);
+    await recordAdminAction(db, actor, {
+      action: 'hostel.deleted', entityType: 'hostel', entityId: id, entityLabel: `${hostel.name} (${hostel.code})`,
+      previous: { name: hostel.name, code: hostel.code },
+    });
+  });
+}
+
 async function requireHostelQr(hostelId, db) {
   const row = await hostelsRepository.findHostelQr(hostelId, db);
   if (!row) throw ApiError.notFound('Hostel not found.', 'HOSTEL_NOT_FOUND');

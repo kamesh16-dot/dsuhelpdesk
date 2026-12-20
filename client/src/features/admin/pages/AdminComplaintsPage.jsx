@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, Inbox, Siren, TimerOff } from 'lucide-react';
 import CategoryIcon from '@/components/complaints/CategoryIcon.jsx';
@@ -16,10 +17,15 @@ import { useAsync } from '@/hooks/useAsync.js';
 import { useConsole } from '@/hooks/useConsole.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useFilters } from '@/hooks/useFilters.js';
+import { useToast } from '@/hooks/useToast.js';
+import { getErrorMessage } from '@/utils/errors.js';
 import { downloadCsv } from '@/utils/csv.js';
 import { formatDateTime, formatRelative } from '@/utils/format.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
+
+/** The CSV export fetches at most this many pages of 100 (5,000 complaints). */
+const EXPORT_MAX_PAGES = 50;
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const KEYS = ['search', 'group', 'status', 'priority', 'categoryId', 'problemId', 'staffId', 'hostelId', 'blockId', 'floorId', 'roomId', 'workedById', 'from', 'to', 'overdue', 'unassigned', 'sort', 'departmentId', 'supervisorId', 'stateClassificationId', 'escalated', 'reopened', 'noSupervisor'];
@@ -147,13 +153,30 @@ export default function AdminComplaintsPage() {
     ['workedById', 'Showing complaints one staff member was assigned to at any time.', 'Show all staff'],
   ].filter(([key]) => filters[key]);
 
+  const [exporting, setExporting] = useState(false);
+  const toast = useToast();
   const exportCsv = async () => {
-    // Fetch every matching page (up to 5,000 rows) so the export isn't silently truncated.
+    setExporting(true);
+    try {
+      await writeCsv();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+  const writeCsv = async () => {
+    // Fetch every matching page, up to EXPORT_MAX_PAGES × 100 rows.
     const rows = [];
-    for (let next = 1; next <= 50; next += 1) {
+    let total = 0;
+    for (let next = 1; next <= EXPORT_MAX_PAGES; next += 1) {
       const result = await api.complaints.list({ ...filters, page: next, pageSize: 100 });
       rows.push(...result.items);
+      total = result.meta.total;
       if (next >= result.meta.totalPages) break;
+    }
+    if (total > rows.length) {
+      toast.info(`The export holds the first ${rows.length.toLocaleString()} of ${total.toLocaleString()} complaints. Narrow the filters to export the rest.`, { duration: 8000 });
     }
     const all = { items: rows };
     downloadCsv(
@@ -187,7 +210,7 @@ export default function AdminComplaintsPage() {
         title="Complaints"
         description={DESCRIPTIONS[role] ?? DESCRIPTIONS.admin}
         actions={
-          <Button variant="secondary" leftIcon={Download} onClick={exportCsv} disabled={!data?.items.length}>
+          <Button variant="secondary" leftIcon={Download} onClick={exportCsv} loading={exporting} disabled={!data?.items.length}>
             Export CSV
           </Button>
         }

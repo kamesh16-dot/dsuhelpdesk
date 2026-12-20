@@ -15,6 +15,18 @@ async function download(url, params, fallback) {
 const imp = '/admin/student-imports';
 
 export const adminApi = {
+  /** The one super admin: overview, every account, overrides (server: /api/super-admin, super admin only). */
+  superAdmin: {
+    overview: (options) => get('/super-admin/overview', options),
+    users: (params, options) => list('/super-admin/users', params, options),
+    setStatus: (id, { isActive, reason }) => post(`/super-admin/users/${id}/status`, { isActive, reason }),
+    resetPassword: (id, password) => post(`/super-admin/users/${id}/reset-password`, password ? { password } : {}),
+    unlock: (id) => post(`/super-admin/users/${id}/unlock`),
+    signOut: (id) => post(`/super-admin/users/${id}/sign-out`),
+    transfer: ({ userId, currentPassword }) => post('/super-admin/transfer', { userId, currentPassword }),
+    overrideOutpass: (id, { decision, remarks }) => post(`/super-admin/outpasses/${id}/override`, { decision, remarks }),
+    overrideComplaint: (id, { status, reason }) => post(`/super-admin/complaints/${id}/override`, { status, reason }),
+  },
   listAdmins: (options) => get('/admin/admins', options),
   dashboard: (options) => get('/admin/dashboard', options),
 
@@ -52,6 +64,7 @@ export const adminApi = {
     update: (id, body) => put(`/admin/staff/${id}`, body),
     setStatus: (id, isActive) => post(`/admin/staff/${id}/status`, { isActive }),
     resetPassword: (id, password) => post(`/admin/staff/${id}/reset-password`, { password }),
+    remove: (id) => del(`/admin/staff/${id}`),
   },
 
   hostels: {
@@ -60,6 +73,7 @@ export const adminApi = {
     create: (body) => post('/admin/hostels', body),
     update: (id, body) => put(`/admin/hostels/${id}`, body),
     setStatus: (id, isActive) => post(`/admin/hostels/${id}/status`, { isActive }),
+    remove: (id) => del(`/admin/hostels/${id}`),
     createBlock: (hostelId, body) => post(`/admin/hostels/${hostelId}/blocks`, body),
     getBlock: (id, options) => get(`/admin/blocks/${id}`, options),
     updateBlock: (id, body) => patch(`/admin/blocks/${id}`, body),
@@ -75,9 +89,11 @@ export const adminApi = {
     create: (body) => post('/admin/rooms', body),
     bulkCreate: (body) => post('/admin/rooms/bulk', body),
     update: (id, body) => patch(`/admin/rooms/${id}`, body),
+    remove: (id) => del(`/admin/rooms/${id}`),
     assignStudent: (roomId, { studentId, notes }) => post(`/admin/rooms/${roomId}/students`, { studentId, notes }),
     regenerateQr: (roomId) => post(`/admin/rooms/${roomId}/qr/regenerate`),
     setQrStatus: (roomId, status) => post(`/admin/rooms/${roomId}/qr/status`, { status }),
+    generateMissingQr: () => post('/admin/qr-codes/generate-missing'),
   },
 
   students: {
@@ -99,6 +115,8 @@ export const adminApi = {
     getRoster: (id, options) => get(`/admin/students/roster/${id}`, options),
     updateRoster: (id, body) => patch(`/admin/students/roster/${id}`, body),
     setRosterStatus: (id, body) => post(`/admin/students/roster/${id}/status`, body),
+    removeRoster: (id) => del(`/admin/students/roster/${id}`),
+    remove: (id) => del(`/admin/students/${id}`),
     export: (params) => download('/admin/students/export', params, `DSU_Students.${params.format ?? 'csv'}`),
   },
 
@@ -128,6 +146,7 @@ export const adminApi = {
     list: (options) => get('/admin/academic-departments', options),
     create: (body) => post('/admin/academic-departments', body),
     update: (id, body) => patch(`/admin/academic-departments/${id}`, body),
+    remove: (id) => del(`/admin/academic-departments/${id}`),
   },
 
   /** Student bulk import (deterministic, local column mapping; nothing is written before confirm). */
@@ -172,6 +191,7 @@ export const adminApi = {
     update: (id, body) => patch(`/admin/users/${id}`, body),
     setStatus: (id, isActive) => post(`/admin/users/${id}/status`, { isActive }),
     resetPassword: (id, password) => post(`/admin/users/${id}/reset-password`, password ? { password } : {}),
+    remove: (id) => del(`/admin/users/${id}`),
   },
 
   departments: {
@@ -185,6 +205,7 @@ export const adminApi = {
     list: (options) => get('/admin/state-classifications', options),
     create: (body) => post('/admin/state-classifications', body),
     update: (id, body) => patch(`/admin/state-classifications/${id}`, body),
+    remove: (id) => del(`/admin/state-classifications/${id}`),
   },
 
   monthlyReports: {
@@ -193,6 +214,7 @@ export const adminApi = {
     preview: (params, options) => get('/admin/monthly-reports/preview', { ...options, params }),
     generate: (body) => post('/admin/monthly-reports', body),
     email: (id) => post(`/admin/monthly-reports/${id}/email`),
+    remove: (id) => del(`/admin/monthly-reports/${id}`),
     retryDelivery: (id, deliveryId) => post(`/admin/monthly-reports/${id}/deliveries/${deliveryId}/retry`),
     /** Downloads through the authenticated client; resolves to { blob, filename }. */
     download: async (id, format) => {

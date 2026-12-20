@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRightLeft, ClipboardList, DoorOpen, History, LogOut, Pencil } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import ComplaintCardList from '@/components/complaints/ComplaintCardList.jsx';
@@ -26,6 +26,7 @@ const SOURCE_LABEL = { qr_registration: 'QR registration', admin_assignment: 'As
 export default function StudentDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const { api, base, isAdmin } = useConsole();
   const { data, loading, error, reload } = useAsync((signal) => api.students.get(id, { signal }), [id, api]);
   const [student, setStudent] = useState(null);
@@ -139,7 +140,7 @@ export default function StudentDetailPage() {
               )}
             </CardBody>
           </Card>
-          <StudentLifecycleCard student={current} onChanged={() => { setStudent(null); reload(); }} />
+          <StudentLifecycleCard student={current} onChanged={() => { setStudent(null); reload(); }} onDeleted={() => navigate(`${base}/students`)} />
           <Card>
             <CardHeader title="Profile" />
             <CardBody>

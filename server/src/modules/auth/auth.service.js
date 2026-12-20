@@ -60,10 +60,21 @@ const INACTIVE_STUDENT_MESSAGES = {
 };
 
 function logAttempt(entry, meta) {
-  authRepository
+  return authRepository
     .recordLoginAttempt({ ...entry, ip: meta.ip, userAgent: meta.userAgent })
     .catch((err) => logger.warn('Could not record sign-in attempt', err));
 }
+
+/**
+ * Two lock-outs protect against password guessing without letting a stranger
+ * lock a student out of their own account:
+ *   - per source: LOGIN_MAX_ATTEMPTS wrong passwords from one IP lock that IP
+ *     out of the account for LOGIN_LOCK_MINUTES (other devices still work);
+ *   - per account: ACCOUNT_LOCK_FACTOR × as many failures from anywhere lock the
+ *     account itself (a distributed attack).
+ */
+const ACCOUNT_LOCK_FACTOR = 4;
+const lockPolicy = () => ({ maxAttempts: env.LOGIN_MAX_ATTEMPTS, lockMinutes: env.LOGIN_LOCK_MINUTES });
 
 export async function login({ identifier, password }, meta) {
   const candidate = await usersRepository.findLoginCandidate(identifier);
@@ -78,17 +89,25 @@ export async function login({ identifier, password }, meta) {
     logAttempt({ userId: candidate.id, identifier, success: false, reason: 'locked' }, meta);
     throw lockedError(candidate.locked_until);
   }
+  const source = await authRepository.sourceLockState(candidate.id, meta.ip, lockPolicy());
+  if (source.lockedUntil && source.lockedUntil > new Date()) {
+    logAttempt({ userId: candidate.id, identifier, success: false, reason: 'locked' }, meta);
+    throw lockedError(source.lockedUntil);
+  }
 
   const passwordOk = await verifyPassword(password, candidate.password_hash);
   if (!passwordOk) {
-    const result = await usersRepository.recordFailedLogin(candidate.id, {
-      maxAttempts: env.LOGIN_MAX_ATTEMPTS,
+    // Recorded before counting, so this attempt is part of the source lock-out.
+    await logAttempt({ userId: candidate.id, identifier, success: false, reason: 'bad_password' }, meta);
+    const account = await usersRepository.recordFailedLogin(candidate.id, {
+      maxAttempts: env.LOGIN_MAX_ATTEMPTS * ACCOUNT_LOCK_FACTOR,
       lockMinutes: env.LOGIN_LOCK_MINUTES,
     });
-    logAttempt({ userId: candidate.id, identifier, success: false, reason: 'bad_password' }, meta);
-    if (result?.locked_until && new Date(result.locked_until) > new Date()) {
-      throw lockedError(result.locked_until);
+    if (account?.locked_until && new Date(account.locked_until) > new Date()) {
+      throw lockedError(account.locked_until);
     }
+    const after = await authRepository.sourceLockState(candidate.id, meta.ip, lockPolicy());
+    if (after.lockedUntil && after.lockedUntil > new Date()) throw lockedError(after.lockedUntil);
     throw invalidCredentials();
   }
 
@@ -100,7 +119,7 @@ export async function login({ identifier, password }, meta) {
   }
 
   await usersRepository.recordSuccessfulLogin(candidate.id);
-  logAttempt({ userId: candidate.id, identifier, success: true }, meta);
+  await logAttempt({ userId: candidate.id, identifier, success: true }, meta);
   authRepository.pruneStaleSessions(candidate.id).catch((err) => logger.warn('Session pruning failed', err));
 
   return startSession(candidate, meta);
@@ -188,6 +207,21 @@ export async function changePassword(currentUser, { currentPassword, newPassword
     );
     return getUserProfile(currentUser.id, client);
   });
+}
+
+const pendingResets = new Set();
+
+/** Run requestPasswordReset without waiting for it (failures are logged). */
+export function startPasswordReset(input, meta) {
+  const work = requestPasswordReset(input, meta)
+    .catch((err) => logger.error('Password reset request failed', err))
+    .finally(() => pendingResets.delete(work));
+  pendingResets.add(work);
+}
+
+/** Resolves once every reset request started so far has finished (tests, shutdown). */
+export async function passwordResetsSettled() {
+  await Promise.allSettled([...pendingResets]);
 }
 
 /**

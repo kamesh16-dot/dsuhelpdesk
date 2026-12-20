@@ -65,7 +65,7 @@ export default function ComplaintReportsPage() {
         ].map(([label, value]) => (
           <Card key={label} className="p-4">
             <p className="text-xs font-medium text-slate-500">{label}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</p>
+            <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</div>
           </Card>
         ))}
       </section>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRightLeft, ClipboardList, DoorOpen, History, LogOut, Pencil, UserPlus, Users } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import ComplaintCardList from '@/components/complaints/ComplaintCardList.jsx';
@@ -7,6 +7,7 @@ import Avatar from '@/components/ui/Avatar.jsx';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
@@ -28,6 +29,7 @@ const SOURCE_LABEL = { qr_registration: 'QR registration', admin_assignment: 'As
 export default function RoomDetailPage() {
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const { data, loading, error, reload } = useAsync((signal) => adminApi.rooms.get(id, { signal }), [id]);
   const [room, setRoom] = useState(null);
   const [modal, setModal] = useState(null);
@@ -66,6 +68,13 @@ export default function RoomDetailPage() {
           <Button variant="secondary" leftIcon={Pencil} onClick={() => setModal({ type: 'edit' })}>
             Edit room
           </Button>
+          <DeleteButton
+            title={`Delete room ${current.roomNumber}?`}
+            message="The room and its QR code are removed. A room with students living in it, or reserved for a student, can't be deleted."
+            success="Room deleted."
+            onDelete={() => adminApi.rooms.remove(current.id)}
+            onDeleted={() => navigate('/admin/rooms')}
+          />
           <Button leftIcon={UserPlus} onClick={() => setModal({ type: 'assign' })} disabled={current.occupied >= current.capacity || !current.isActive}>
             Assign student
           </Button>

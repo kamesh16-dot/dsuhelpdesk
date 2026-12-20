@@ -1,6 +1,7 @@
 import { reportsApi } from '@/api/reports.api.js';
 import { Card } from '@/components/ui/Card.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
+import { tableSection } from '@/utils/csv.js';
 import { Bars } from '../components/charts.jsx';
 import ReportPage from '../components/ReportPage.jsx';
 import { ChartCard, SimpleTable } from '../components/ReportUI.jsx';
@@ -14,6 +15,13 @@ const groupColumns = (label) => [
   { key: 'negative', label: 'Negative', align: 'right' },
 ];
 
+const COMMENT_COLUMNS = [
+  { key: 'ticket_id', label: 'Ticket' }, { key: 'hostel_name', label: 'Hostel' }, { key: 'category_name', label: 'Category' },
+  { key: 'rating', label: 'Rating', align: 'right', render: (r) => `${r.rating}/5` },
+  { key: 'comments', label: 'Comment', render: (r) => <span className="line-clamp-2 max-w-md">{r.comments}</span> },
+  { key: 'created_at', label: 'Date', render: (r) => fmtDate(r.created_at) },
+];
+
 export default function FeedbackReportsPage() {
   const report = useReport((filters, { signal }) => reportsApi.feedback(filters, { signal }));
   const { data, loading, error, reload } = report;
@@ -21,13 +29,22 @@ export default function FeedbackReportsPage() {
   const chart = { loading, error, onRetry: reload };
 
   return (
-    <ReportPage title="Student Feedback" description="Feedback submitted in the period (student identities are not shown)" reportType="feedback" report={report} period={data?.period}>
+    <ReportPage title="Student Feedback" description="Feedback submitted in the period (student identities are not shown)" reportType="feedback" report={report} period={data?.period}
+      csv={() => [
+        { title: 'Summary', columns: [{ header: 'Measure', value: (r) => r[0] }, { header: 'Value', value: (r) => r[1] }],
+          rows: [['Average rating', s.avg_rating], ['Feedback received', s.total], ['Positive (4-5 stars)', s.positive], ['Neutral (3 stars)', s.neutral], ['Negative (1-2 stars)', s.negative], ['Response rate %', s.response_rate]] },
+        tableSection('Rating distribution', [{ key: 'rating', label: 'Stars' }, { key: 'value', label: 'Responses' }], data.ratings),
+        tableSection('Hostel-wise satisfaction', groupColumns('Hostel'), data.byHostel),
+        tableSection('Staff-wise satisfaction', groupColumns('Staff'), data.byStaff),
+        tableSection('Category satisfaction', groupColumns('Category'), data.byCategory),
+        tableSection('Recent comments', COMMENT_COLUMNS, data.comments),
+      ]}>
       <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Feedback summary">
         {[['Average rating', fmtNum(s?.avg_rating, '/5')], ['Feedback received', s?.total], ['Positive (4–5★)', s?.positive], ['Neutral (3★)', s?.neutral],
           ['Negative (1–2★)', s?.negative], ['Response rate', fmtNum(s?.response_rate, '%')]].map(([label, value]) => (
           <Card key={label} className="p-4">
             <p className="text-xs font-medium text-slate-500">{label}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</p>
+            <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</div>
           </Card>
         ))}
       </section>
@@ -50,12 +67,7 @@ export default function FeedbackReportsPage() {
       </div>
 
       <ChartCard title="Recent comments" info="Latest 25 written comments" {...chart} empty={!data?.comments.length} emptyText="No written comments in this period.">
-        <SimpleTable rows={data?.comments ?? []} rowKey={(r) => `${r.ticket_id}-${r.created_at}`} columns={[
-          { key: 'ticket_id', label: 'Ticket' }, { key: 'hostel_name', label: 'Hostel' }, { key: 'category_name', label: 'Category' },
-          { key: 'rating', label: 'Rating', align: 'right', render: (r) => `${r.rating}/5` },
-          { key: 'comments', label: 'Comment', render: (r) => <span className="line-clamp-2 max-w-md">{r.comments}</span> },
-          { key: 'created_at', label: 'Date', render: (r) => fmtDate(r.created_at) },
-        ]} />
+        <SimpleTable rows={data?.comments ?? []} rowKey={(r) => `${r.ticket_id}-${r.created_at}`} columns={COMMENT_COLUMNS} />
       </ChartCard>
     </ReportPage>
   );

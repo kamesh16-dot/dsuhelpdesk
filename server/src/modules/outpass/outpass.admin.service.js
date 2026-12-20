@@ -255,6 +255,23 @@ export async function saveType(actor, id, input) {
   });
 }
 
+/**
+ * Delete an outpass type no application has used. A type that was used stays
+ * (applications refer to it): switch it off instead.
+ */
+export async function deleteType(actor, id) {
+  await withTransaction(async (db) => {
+    const before = (await db.query('SELECT * FROM outpass_types WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    if (!before) throw ApiError.notFound('Outpass type not found.', 'TYPE_NOT_FOUND');
+    const { rows: [{ n }] } = await db.query('SELECT count(*) AS n FROM outpass_requests WHERE outpass_type_id = $1', [id]);
+    if (n > 0) throw ApiError.conflict(`${n} application(s) use “${before.name}”, so it can't be deleted. Switch it off instead.`, 'TYPE_IN_USE');
+    const { rows: [{ left }] } = await db.query('SELECT count(*) AS left FROM outpass_types WHERE id <> $1 AND is_active', [id]);
+    if (!left) throw ApiError.conflict('At least one active outpass type is required.', 'LAST_TYPE');
+    await db.query('DELETE FROM outpass_types WHERE id = $1', [id]);
+    await auditConfig(db, actor, 'outpass_type.deleted', { entityType: 'outpass_type', entityId: id, entityLabel: before.name, previous: typeDto(before) });
+  });
+}
+
 const policyDto = (p) => ({
   maxDurationHours: p.max_duration_hours, minNoticeHours: p.min_notice_hours, maxAdvanceDays: p.max_advance_days, maxPendingRequests: p.max_pending_requests,
   maxAttachments: p.max_attachments, notifyWardenOnGeneration: p.notify_warden_on_generation, declaration: p.declaration, emergencyApproverRoles: p.emergency_approver_roles,

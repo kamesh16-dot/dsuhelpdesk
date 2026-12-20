@@ -54,7 +54,6 @@ function portal(role) {
     report: (type, params, options) => get(`${base}/reports/${type}`, { ...options, params }),
     exportReport: (type, format, params) => save(fetchFile(`${base}/reports/${type}`, { ...params, format }, `${type}.${format}`)),
     /** University → School → Dean → AD → HOD → Mentor → Student, limited by the server to the viewer's branch. */
-    hierarchy: (options) => get(role === 'admin' ? '/admin/academic-hierarchy' : `${root}/hierarchy`, options),
     academicOptions: (options) => get(role === 'admin' ? '/admin/academic/options' : `${root}/academic-options`, options),
     approve: (id, remarks) => send('patch', `${base}/${id}/approve`, remarks ? { remarks } : {}),
     reject: (id, remarks) => send('patch', `${base}/${id}/reject`, { remarks }),

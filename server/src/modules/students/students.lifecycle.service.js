@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { pool, withTransaction } from '../../config/db.js';
 import { ROLES } from '../../constants/roles.js';
+import { PENDING_STATUSES } from '../outpass/outpass.constants.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { pageMeta, pagination } from '../../utils/request.js';
 import { todayIso } from '../../utils/time.js';
@@ -9,6 +10,7 @@ import { recordAdminAction } from '../audit/audit.service.js';
 import { revokeUserSessions } from '../auth/auth.repository.js';
 import { notifyAdmins } from '../notifications/notifications.service.js';
 import { getStudentLifecycleSettings } from '../settings/settings.service.js';
+import { softDeleteUser } from '../users/userDeletion.js';
 
 /**
  * Student account lifecycle.
@@ -22,7 +24,6 @@ import { getStudentLifecycleSettings } from '../settings/settings.service.js';
  */
 
 export const ACADEMIC_STATUSES = ['active', 'graduated', 'discontinued', 'transferred', 'hostel_vacated'];
-export const ACCOUNT_STATUSES = ['active', 'inactive', 'suspended', 'deactivated'];
 const MAX_BULK = 500;
 
 async function lockStudent(studentId, db) {
@@ -573,3 +574,37 @@ export async function runGraduationCheck() {
 }
 
 export { MAX_BULK };
+
+/**
+ * Delete a registered student's account. Only a deactivated account (room
+ * already freed) with no outpass still in approval can be deleted. Soft delete:
+ * their complaints, feedback and outpasses stay in the reports; the register
+ * number stays reserved.
+ */
+export async function deleteStudent(actor, studentId) {
+  await withTransaction(async (db) => {
+    const student = await lockStudent(studentId, db);
+    if (student.account_status !== 'deactivated') {
+      throw ApiError.conflict(`${label(student)} is not deactivated. Deactivate the account first.`, 'DEACTIVATE_FIRST');
+    }
+    const { rows } = await db.query(
+      `SELECT count(*) AS n FROM outpass_requests WHERE student_id = $1 AND status IN (${PENDING_STATUSES.map((s) => `'${s}'`).join(', ')})`,
+      [studentId],
+    );
+    if (rows[0].n > 0) {
+      throw ApiError.conflict(`${label(student)} has ${rows[0].n} outpass application(s) still in approval. Cancel or decide them first.`, 'USER_HAS_OPEN_WORK');
+    }
+    await db.query("UPDATE room_assignments SET vacated_at = now() WHERE student_id = $1 AND vacated_at IS NULL", [studentId]);
+    await db.query('UPDATE mentor_assignments SET ended_at = now() WHERE student_id = $1 AND ended_at IS NULL', [studentId]);
+    await db.query(
+      `UPDATE student_registry SET is_active = FALSE, deactivated_at = COALESCE(deactivated_at, now())
+        WHERE id = (SELECT registry_id FROM students WHERE user_id = $1)`,
+      [studentId],
+    );
+    await softDeleteUser(db, studentId);
+    await recordAdminAction(db, actor, {
+      action: 'student.deleted', entityType: 'student', entityId: studentId, entityLabel: label(student),
+      previous: { accountStatus: student.account_status, academicStatus: student.academic_status },
+    });
+  });
+}

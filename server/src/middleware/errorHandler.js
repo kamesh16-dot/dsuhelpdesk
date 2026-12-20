@@ -17,6 +17,11 @@ function toApiError(err) {
     return new ApiError(413, 'The request body is too large.');
   }
 
+  // A schema parsed outside the validate() middleware.
+  if (err.name === 'ZodError') {
+    return ApiError.badRequest('One or more values have an invalid format.', 'INVALID_INPUT');
+  }
+
   if (err.name === 'MulterError') {
     const messages = {
       LIMIT_FILE_SIZE: `Each file must be ${env.MAX_UPLOAD_MB} MB or smaller`,

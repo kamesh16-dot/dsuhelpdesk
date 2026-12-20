@@ -1,5 +1,5 @@
 import { hashPassword } from '../../utils/password.js';
-import { ADMINS, CATEGORIES, DEPARTMENTS, OTHER_PROBLEM_TITLE, SETTINGS, STATE_CLASSIFICATIONS } from './data/core.data.js';
+import { ADMINS, CATEGORIES, SUPER_ADMIN, DEPARTMENTS, OTHER_PROBLEM_TITLE, SETTINGS, STATE_CLASSIFICATIONS } from './data/core.data.js';
 
 /** Idempotent: existing rows (matched by natural keys) are left untouched. */
 export async function seedCore(client, { log, adminPassword, forcePasswordChange }) {
@@ -95,6 +95,23 @@ export async function seedCore(client, { log, adminPassword, forcePasswordChange
     accounts.push({ role: 'admin', login: admin.email, password: adminPassword, name: admin.fullName });
   }
   log(`   admins: ${accounts.length} created`);
+
+  const { rowCount: hasSuperAdmin } = await client.query('SELECT 1 FROM admins WHERE is_super_admin');
+  const codeTaken = (await client.query('SELECT 1 FROM admins WHERE admin_code = $1', [SUPER_ADMIN.code])).rowCount;
+  if (!hasSuperAdmin && !codeTaken) {
+    const { rows } = await client.query(
+      `INSERT INTO users (role, full_name, email, password_hash, must_change_password, password_changed_at)
+       VALUES ('admin', $1, $2, $3, $4, now()) RETURNING id`,
+      [SUPER_ADMIN.fullName, SUPER_ADMIN.email, await hashPassword(adminPassword), forcePasswordChange],
+    );
+    await client.query('INSERT INTO admins (user_id, admin_code, designation, is_super_admin) VALUES ($1, $2, $3, TRUE)', [
+      rows[0].id,
+      SUPER_ADMIN.code,
+      SUPER_ADMIN.designation,
+    ]);
+    accounts.push({ role: 'super admin', login: SUPER_ADMIN.email, password: adminPassword, name: SUPER_ADMIN.fullName });
+    log('   super admin: created');
+  }
 
   return accounts;
 }

@@ -178,3 +178,50 @@ Headless Chrome against the built client and the `_test` database:
 - Server `npm test`: 277 pass, 0 fail (new: hostel-scoped routing ×2).
 - Client: eslint clean, vitest 85 pass, `vite build` OK.
 - Dev API `/api/health` 200 (database up); unauthenticated `/api/manage/complaints` 401. No browser click-through.
+
+### 2026-12-10 — email report settings
+- Server `npm test`: 277 pass (test-email attachment assertions added). Client: eslint clean, vitest 86 pass, build OK.
+
+## 2026-12-10 — End-to-end run with 26 synthetic students (dev database)
+
+**Method.** Everything went through the HTTP API, nothing was inserted directly. The admin added roster entries; students self-registered through the hostel QR flow with the emailed 6-digit code, then signed in with their own passwords. Complaints and outpasses were raised from the student endpoints, then handled by the supervisor, staff, approver, warden and admin endpoints.
+
+**Setup:**
+- A private API instance on port 4100, against the dev DB, ran with the codes returned in the response, emails printed to its own log, rate limits off, and no email worker or scheduler.
+- Notification email events were switched off during the run and restored afterwards; 0 email deliveries were queued.
+- Every synthetic address is on a reserved @example.com domain.
+- Database backup before the run: `backups/hostel_desk-2026-12-10T01-52-13-586Z.dump`.
+- Credentials are in the git-ignored `QA_TEST_ACCOUNTS.md`.
+
+**Synthetic data:**
+- School of Computing Sciences (QA): Computer Applications, Data Science and Cyber Security; programme B.Tech Computing (QA); batches 2023-27, 2024-28 and 2025-29.
+- 5 classes: CA A1, CA A2, DS B1, DS B2 and CY C1, each with its own class mentor.
+- 3 HODs, 1 Associate Dean, 1 Dean, a Boys Hostel block-B warden, and 3 maintenance staff (electrician for all hostels, Girls Hostel plumber, Boys block-B housekeeper).
+- 26 students: 14 in Boys Hostel block B and 12 in Girls Hostel block A.
+
+| Area | Passed | Failed | What was checked |
+|---|---|---|---|
+| Setup and mapping | 31 | 0 | Master data, staff sign-in, 26 registrations, 26 student sign-ins. All 26 resolve class, programme, batch, room, mentor, HOD, AD, Dean and warden. |
+| Repair after fix | 26 | 0 | Class, programme and batch links set through the admin API (see bug 1). |
+| Complaints | 232 | 0 | 31 complaints in 9 categories, from submission to assignment, acceptance, start, photo, completion, review, approval, feedback, confirmation and closing. Also covered: rework, reopen, reject, cancel and warden escalation. Final mix: submitted 7 (2 escalated), assigned 4, accepted 2, in progress 3 (1 after rework), awaiting review 3, resolved 3, closed 5, reopened 2, rejected 1, cancelled 1. Includes negative, access, hostel-isolation and notification checks. |
+| Outpasses | 62 | 0 | 33 requests. Final statuses: approved and generated 10 (6 working-day, 4 holiday with the Dean skipped by policy), rejected by mentor 2, by HOD 2, by AD 1, by Dean 1, by warden 1. Pending at mentor 3, HOD 2, AD 2, Dean 2, warden 3 (one of them an emergency request authorised by the AD). Cancelled 3, draft 1. PDFs downloaded. Negative and scope checks included (see below). |
+| Dashboards and reports | 63 | 0 | Admin complaint cards and charts, admin outpass summary, all 26 student dashboards, 7 approvers' pending lists and unread counts all equal database counts. The 30-day CSV report row count equals the database. |
+| Real stack (Vite 5173 → API 4000) | 41 | 0 | 26 students and 14 staff sign in through the proxy and their dashboards load; a wrong password is refused. |
+| Cleanup | 1 | 0 | Email events restored. |
+| **Total** | **456** | **0** | |
+
+Outpass negative and scope checks: past exit, return before exit, more than 90 days ahead, 4th pending request, overlapping dates, another student's request, a student using the approver API, wrong-class or wrong-department mentor, wrong-department HOD, warden before Dean, generating before approval, Dean on a holiday request (409/404), short rejection reason, double approval, approving after a rejection. Mentor, HOD and warden lists hold only their own students.
+
+The first outpass script run stopped on a scripting error after creating the requests and running the approval steps. Its per-step results were not saved; the final status and timeline of every request were then checked in the second run, which is the 62 above.
+
+**Bug found and fixed:**
+1. A student who registered by QR lost the class, programme, batch, session and roll number the admin had given them on the roster. Only the text fields were copied to the account. Fixed in `students.repository.js` `createStudent`. Regression test in `academic-hierarchy.test.js`; it fails without the fix and passes with it. None of the 4 existing students was affected. Server suite: 278 pass.
+
+**Not tested:**
+- Browser click-through of the portals; the UI is covered by the vitest suites and the build.
+- Real SMTP delivery (deliberately suppressed).
+- Load and rate-limit behaviour under many users.
+
+### 2026-12-10 — monthly report student summary
+- Server `npm test`: 278 pass. New assertions fail on the old code. The Nov and 1–10 Dec reports were rendered from dev data (10 and 11 pages); the PDFs were not inspected visually here (no PDF viewer tooling).
+- Report period choice: `periodFor(..., "current")` unit checks plus current-period test email and preview in `reports-analytics.test.js`. Server 278 pass, client 86 pass, build OK.

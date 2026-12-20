@@ -9,6 +9,7 @@ import { recordAdminAction, diff } from '../audit/audit.service.js';
 import { revokeUserSessions } from '../auth/auth.repository.js';
 import { listComplaints } from '../complaints/complaints.query.js';
 import { toListItem } from '../complaints/complaints.mapper.js';
+import { assertDeletable, softDeleteUser } from '../users/userDeletion.js';
 import * as usersRepository from '../users/users.repository.js';
 import * as staffRepository from './staff.repository.js';
 
@@ -203,4 +204,15 @@ export async function resetStaffPassword(actor, staffId, { password }) {
     });
   });
   return { temporaryPassword };
+}
+
+/** Delete a deactivated staff member with no open work (soft delete; history keeps their name). */
+export async function deleteStaff(actor, staffId) {
+  await withTransaction(async (db) => {
+    const staff = await requireStaff(staffId, db);
+    const label = `${staff.full_name} (${staff.staff_code})`;
+    await assertDeletable(db, { id: staffId, isActive: staff.is_active, label });
+    await softDeleteUser(db, staffId);
+    await recordAdminAction(db, actor, { action: 'staff.deleted', entityType: 'staff', entityId: staffId, entityLabel: label, previous: { isActive: false } });
+  });
 }

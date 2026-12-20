@@ -3,7 +3,7 @@ import { matchRoutes, MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NAVIGATION } from '@/config/navigation.js';
+import { NAVIGATION, SUPER_ADMIN_NAV, navigationFor } from '@/config/navigation.js';
 import StaffFormModal from '@/features/admin/components/StaffFormModal.jsx';
 import AdminComplaintsPage from '@/features/admin/pages/AdminComplaintsPage.jsx';
 import ManageDashboard from '@/features/manage/pages/ManageDashboard.jsx';
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   api: { dashboard: vi.fn(), complaints: { list: vi.fn(), lookups: vi.fn() } },
 }));
 vi.mock('@/hooks/useConsole.js', () => ({ useConsole: () => ({ role: mocks.role, base: '/estate', isAdmin: false, api: mocks.api }) }));
+vi.mock('@/hooks/useToast.js', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 vi.mock('@/hooks/useAuth.js', () => ({ useAuth: () => ({ user: { id: 1, role: mocks.role, fullName: 'Test User' } }) }));
 
 const isPage = (path) => {
@@ -26,6 +27,14 @@ describe('navigation', () => {
   it.each(Object.entries(NAVIGATION))('every %s sidebar item opens a page', (_role, sections) => {
     const broken = sections.flatMap((section) => section.items).filter((item) => !isPage(item.to));
     expect(broken.map((item) => item.to)).toEqual([]);
+  });
+
+  it('gives only the super admin the Super Admin section, and its pages exist', () => {
+    expect(SUPER_ADMIN_NAV.items.filter((item) => !isPage(item.to))).toEqual([]);
+    const titles = (user) => navigationFor('admin', user).map((section) => section.title);
+    expect(titles({ isSuperAdmin: true })).toContain('Super Admin');
+    expect(titles({ isSuperAdmin: false })).not.toContain('Super Admin');
+    expect(navigationFor('warden', { isSuperAdmin: true }).map((section) => section.title)).not.toContain('Super Admin');
   });
 
   it('has no complaint-limit page', () => {

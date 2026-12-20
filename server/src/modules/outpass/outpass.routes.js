@@ -95,7 +95,6 @@ outpassRouter.post('/:id/generate', student, byId, reportLimiter, async (req, re
 });
 // Any outpass role; what they can open is decided by the visibility rule.
 outpassRouter.get('/:id', byId, show);
-outpassRouter.get('/:id/timeline', byId, handle(async (req, res, viewer) => sendSuccess(res, (await getOutpass(viewer, idOf(req))).timeline)));
 outpassRouter.get('/:id/download', byId, handle(async (req, res, viewer) => {
   const { buffer, fileName } = await documents.downloadDocument(actorFrom(req), viewer, idOf(req));
   sendExport(res, { buffer, fileName, contentType: 'application/pdf' });
@@ -217,6 +216,10 @@ for (const { role } of FACULTY_LEVELS) {
 }
 outpassAdminRouter.get('/outpass-types', async (_req, res) => sendSuccess(res, await adminService.listTypes()));
 outpassAdminRouter.post('/outpass-types', body(v.typeSchema), async (req, res) => sendCreated(res, await adminService.saveType(actorFrom(req), null, req.body), { message: 'Type added.' }));
+outpassAdminRouter.delete('/outpass-types/:id', byId, async (req, res) => {
+  await adminService.deleteType(actorFrom(req), idOf(req));
+  sendSuccess(res, null, { message: 'Type deleted.' });
+});
 outpassAdminRouter.patch('/outpass-types/:id', byId, body(v.typePatchSchema), async (req, res) => sendSuccess(res, await adminService.saveType(actorFrom(req), idOf(req), req.body), { message: 'Type saved.' }));
 // University calendar: decides working-day vs holiday routing for new requests.
 outpassAdminRouter.get('/calendar', query(v.calendarListSchema), async (req, res) => sendSuccess(res, await calendar.listRules(req.validated.query)));

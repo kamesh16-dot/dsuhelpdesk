@@ -318,6 +318,31 @@ export async function setQrStatus(actor, roomId, { status }) {
   return toRoomDto(await requireRoom(roomId));
 }
 
+/**
+ * Delete a room nobody lives in and no roster student is waiting for. Its QR
+ * code stops working. Soft delete: past complaints and stays keep the room.
+ */
+export async function deleteRoom(actor, roomId) {
+  await withTransaction(async (db) => {
+    const room = await requireRoom(roomId, db);
+    const { rows } = await db.query(
+      `SELECT (SELECT count(*) FROM room_assignments WHERE room_id = $1 AND vacated_at IS NULL) AS residents,
+              (SELECT count(*) FROM student_registry WHERE allocated_room_id = $1 AND is_active) AS reserved`,
+      [roomId],
+    );
+    const { residents, reserved } = rows[0];
+    if (residents > 0) throw ApiError.conflict(`${residents} student(s) live in this room. Move or vacate them first.`, 'ROOM_OCCUPIED');
+    if (reserved > 0) throw ApiError.conflict(`${reserved} roster student(s) are allocated to this room. Change their room first.`, 'ROOM_RESERVED');
+    await db.query("UPDATE room_qr_codes SET status = 'revoked' WHERE room_id = $1 AND status <> 'revoked'", [roomId]);
+    await db.query('UPDATE rooms SET deleted_at = now(), is_active = false WHERE id = $1', [roomId]);
+    await recordAdminAction(db, actor, {
+      action: 'room.deleted', entityType: 'room', entityId: roomId,
+      entityLabel: `${room.hostel_code ?? ''} · ${room.block_name ?? ''} · ${room.room_number}`.replace(/^ · /, ''),
+      previous: { roomNumber: room.room_number, capacity: room.capacity },
+    });
+  });
+}
+
 export async function generateMissingQrCodes(actor) {
   return withTransaction(async (db) => {
     const { rows } = await db.query(

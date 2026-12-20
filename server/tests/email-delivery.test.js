@@ -44,6 +44,7 @@ describe('Submission emails', () => {
       'admin2@example.com',
       'admin3@example.com',
       'estate.manager@example.com',
+      'superadmin@example.com',
       'supervisor.maintenance@example.com',
       'warden.ngh@example.com',
     ]);
@@ -52,7 +53,7 @@ describe('Submission emails', () => {
 
   it('uses the agreed subject and body format and is sent once', async () => {
     const before = testOutbox.length;
-    assert.deepEqual(await processEmailDeliveries(), { sent: 6, skipped: 0, failed: 0 });
+    assert.deepEqual(await processEmailDeliveries(), { sent: 7, skipped: 0, failed: 0 });
     const email = testOutbox.slice(before).find((item) => item.to === 'warden.ngh@example.com');
     assert.match(email.subject, /^New Hostel Complaint \| HHD-\d{4}-\d{6} \| Electrical$/);
     assert.match(email.text, /^Dear Sir\/Madam,\n\nA new hostel complaint has been registered\./);
@@ -101,7 +102,7 @@ describe('Assignment emails', () => {
     const queued = (await deliveries()).filter((row) => row.status === 'pending');
     assert.deepEqual(queued, [{ status: 'pending', destination: 'suresh.babu@example.com', type: 'complaint.reassigned_to_you' }]);
     await processEmailDeliveries();
-    assert.equal((await deliveries()).filter((row) => row.status === 'sent').length, 8);
+    assert.equal((await deliveries()).filter((row) => row.status === 'sent').length, 9);
   });
 });
 

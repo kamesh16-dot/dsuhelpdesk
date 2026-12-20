@@ -118,15 +118,6 @@ export async function findComplaint(complaintId, db = pool) {
   return rows[0] ?? null;
 }
 
-/** A complaint, only if it belongs to `studentId`. */
-export async function findStudentComplaint(complaintId, studentId, db = pool) {
-  const { rows } = await db.query(
-    `${DETAIL_SELECT} WHERE c.id = $1 AND c.student_id = $2 AND c.deleted_at IS NULL`,
-    [complaintId, studentId],
-  );
-  return rows[0] ?? null;
-}
-
 /** Lock the complaint row for the rest of the transaction (serialises actions on it). */
 export async function lockComplaint(complaintId, db) {
   const { rows } = await db.query(

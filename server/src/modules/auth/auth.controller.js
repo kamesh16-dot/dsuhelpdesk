@@ -55,7 +55,9 @@ export async function changePassword(req, res) {
 }
 
 export async function forgotPassword(req, res) {
-  await authService.requestPasswordReset(req.body, getRequestMeta(req));
+  // Answer before looking the account up, so the response time can't reveal
+  // whether it exists. The reset itself (token + email) finishes in the background.
+  authService.startPasswordReset(req.body, getRequestMeta(req));
   sendSuccess(res, null, {
     message: 'If an account matches those details, a password reset link has been sent to its registered email.',
   });

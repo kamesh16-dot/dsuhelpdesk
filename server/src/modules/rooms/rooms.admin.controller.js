@@ -53,6 +53,11 @@ export async function setQrStatus(req, res) {
   const room = await service.setQrStatus(actorFrom(req), id(req), req.body);
   sendSuccess(res, room, { message: room.qr.status === 'active' ? 'QR code activated.' : 'QR code deactivated.' });
 }
+export async function remove(req, res) {
+  await service.deleteRoom(actorFrom(req), req.validated.params.id);
+  sendSuccess(res, null, { message: 'Room deleted.' });
+}
+
 export async function generateMissingQr(req, res) {
   const result = await service.generateMissingQrCodes(actorFrom(req));
   sendSuccess(res, result, { message: result.generated ? `${result.generated} QR code(s) generated.` : 'Every room already has a QR code.' });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Building2, Printer } from 'lucide-react';
+import { Building2, Printer, QrCode } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import QrPrintSheet from '@/components/qr/QrPrintSheet.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -10,6 +10,8 @@ import PageHeader from '@/components/ui/PageHeader.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
+import { useToast } from '@/hooks/useToast.js';
+import { getErrorMessage } from '@/utils/errors.js';
 import { cn } from '@/utils/cn.js';
 import { hostelQrPoster } from '@/utils/qr.js';
 import QrCard from '../components/QrCard.jsx';
@@ -24,6 +26,21 @@ export default function QrCodesPage() {
   useDocumentTitle('QR codes');
   const { data: hostels, loading, error, reload } = useAsync((signal) => adminApi.hostelQrCodes.list({ signal }), []);
   const [printing, setPrinting] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const toast = useToast();
+
+  // Rooms keep their own codes (room page). This gives every room that has none a fresh one.
+  const generateRoomCodes = async () => {
+    setGenerating(true);
+    try {
+      const { generated } = await adminApi.rooms.generateMissingQr();
+      toast.success(generated ? `Created QR codes for ${plural(generated, 'room')}.` : 'Every room already has a QR code.');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setGenerating(false);
+    }
+  };
   const active = (hostels ?? []).filter((hostel) => hostel.qr?.status === 'active');
 
   return (
@@ -32,11 +49,16 @@ export default function QrCodesPage() {
         title="QR codes"
         description="One QR code per hostel. Put it up at the entrance: students scan it, choose their floor and room, and register. The code holds only an unguessable link, no personal data."
         actions={
-          active.length > 1 && (
-            <Button leftIcon={Printer} onClick={() => setPrinting(true)}>
-              Print all ({active.length})
+          <>
+            <Button variant="secondary" leftIcon={QrCode} loading={generating} onClick={generateRoomCodes}>
+              Generate missing room QR codes
             </Button>
-          )
+            {active.length > 1 && (
+              <Button leftIcon={Printer} onClick={() => setPrinting(true)}>
+                Print all ({active.length})
+              </Button>
+            )}
+          </>
         }
       />
 

@@ -18,6 +18,7 @@ import {
   TicketPlus,
   UserCog,
   Building,
+  Crown,
   FileClock,
   MailCheck,
   Smile,
@@ -65,24 +66,12 @@ export const NAV_GROUPS = [
  * Sidebar navigation per portal (matches the brief's sidebar for each role).
  * @type {Record<string, Array<{ title?: string, items: Array<{ label: string, to: string, icon: any, end?: boolean }> }>>}
  */
-/** "Reports & Analytics" section (admin also gets Email Report Settings). */
-function reportsNav(home, { admin = false, students = false } = {}) {
-  const base = `${home}/analytics`;
-  return {
-    group: 'helpdesk',
-    title: 'Reports & Analytics',
-    items: [
-      { label: 'Analytics Dashboard', to: base, icon: BarChart3, end: true },
-      { label: 'Complaint Reports', to: `${base}/complaints`, icon: ClipboardMinus },
-      { label: 'Hostel Performance', to: `${base}/hostels`, icon: Building },
-      { label: 'Maintenance Reports', to: `${base}/maintenance`, icon: Wrench },
-      { label: 'Staff Performance', to: `${base}/staff`, icon: Users },
-      { label: 'Student Feedback', to: `${base}/feedback`, icon: Smile },
-      ...(students ? [{ label: 'Student Analytics', to: `${base}/students`, icon: GraduationCap }] : []),
-      { label: 'Report History', to: `${base}/history`, icon: FileClock },
-      ...(admin ? [{ label: 'Email Report Settings', to: `${base}/email-settings`, icon: MailCheck }] : []),
-    ],
-  };
+/**
+ * The single Reports entry. The Reports module has a tab per area the role can
+ * see (complaints, outpass, report history, email schedules) and a "Report type" list inside.
+ */
+function reportsNav(home) {
+  return { title: 'Reports', items: [{ label: 'Reports', to: `${home}/reports`, icon: ChartColumn }] };
 }
 
 /** Sidebar for the scoped console roles (warden, estate manager, supervisor). */
@@ -90,7 +79,7 @@ function consoleNav(home, extra = [], { complaintsLabel = 'Complaints' } = {}) {
   return [
     { items: [{ label: 'Dashboard', to: home, icon: LayoutDashboard, end: true }] },
     { group: 'helpdesk', title: 'Complaints', items: [{ label: complaintsLabel, to: `${home}/complaints`, icon: ClipboardList }] },
-    reportsNav(home, { students: home === '/warden' }),
+    reportsNav(home),
     ...extra,
     {
       title: 'Account',
@@ -103,7 +92,7 @@ function consoleNav(home, extra = [], { complaintsLabel = 'Complaints' } = {}) {
 }
 
 /** Sidebar of an outpass approver (mentor, HOD, dean). */
-function approverNav(home, { students, pending, forwarded, approved = 'Approved', rejected = 'Rejected', reports = 'Reports', departments = false, analytics = false }) {
+function approverNav(home, { students, pending, forwarded, approved = 'Approved', rejected = 'Rejected', departments = false, analytics = false }) {
   const list = `${home}/outpasses`;
   return [
     {
@@ -122,10 +111,10 @@ function approverNav(home, { students, pending, forwarded, approved = 'Approved'
         { label: rejected, to: `${list}/rejected`, icon: CircleX },
         ...(forwarded ? [{ label: forwarded, to: `${list}/forwarded`, icon: Forward }] : []),
         { label: 'Approval History', to: `${list}/history`, icon: History },
-        { label: reports, to: `${home}/outpass-reports`, icon: ClipboardMinus },
         ...(analytics ? [{ label: 'Analytics', to: `${home}/outpass-analytics`, icon: BarChart3 }] : []),
       ],
     },
+    reportsNav(home),
     {
       title: 'Account',
       items: [
@@ -178,11 +167,9 @@ export const NAVIGATION = {
       title: 'Complaints',
       items: [
         { label: 'Complaints', to: '/admin/complaints', icon: ClipboardList },
-        { label: 'Reports', to: '/admin/reports', icon: ChartColumn },
-        { label: 'Monthly Reports', to: '/admin/monthly-reports', icon: CalendarRange },
       ],
     },
-    reportsNav('/admin', { admin: true, students: true }),
+    reportsNav('/admin'),
     {
       group: 'outpass',
       title: 'Outpass Management',
@@ -200,7 +187,6 @@ export const NAVIGATION = {
         { label: 'Generated Outpasses', to: '/admin/outpasses/generated', icon: FileCheck2 },
         { label: 'Outpass Policies', to: '/admin/outpass-policies', icon: ShieldCheck },
         { label: 'University Calendar', to: '/admin/university-calendar', icon: CalendarDays },
-        { label: 'Outpass Reports', to: '/admin/outpass-reports', icon: ChartColumn },
         { label: 'Audit History', to: '/admin/outpass-audit', icon: ScrollText },
       ],
     },
@@ -223,7 +209,7 @@ export const NAVIGATION = {
         { label: 'Academic Dashboard', to: '/admin/academic', icon: LayoutDashboard, end: true },
         { label: 'Schools', to: '/admin/academic/schools', icon: School },
         { label: 'Degree Programmes', to: '/admin/academic/programmes', icon: GraduationCap },
-        { label: 'Departments', to: '/admin/academic/departments', icon: Network },
+        { label: 'Academic Departments', to: '/admin/academic/departments', icon: Network },
         { label: 'Batches', to: '/admin/academic/batches', icon: Layers },
         { label: 'Academic Sessions', to: '/admin/academic/academic-years', icon: CalendarRange },
         { label: 'Classes (Sections)', to: '/admin/academic/classes', icon: UsersRound },
@@ -248,7 +234,7 @@ export const NAVIGATION = {
         { label: 'Rooms', to: '/admin/rooms', icon: DoorOpen },
         { label: 'QR Codes', to: '/admin/qr-codes', icon: QrCode },
         { label: 'Categories', to: '/admin/categories', icon: Tags },
-        { label: 'Departments', to: '/admin/departments', icon: Network },
+        { label: 'Maintenance Departments', to: '/admin/departments', icon: Network },
       ],
     },
     {
@@ -281,15 +267,15 @@ export const NAVIGATION = {
         { label: 'Approved Outpasses', to: '/warden/outpasses/approved', icon: TicketCheck },
         { label: 'Rejected Outpasses', to: '/warden/outpasses/rejected', icon: TicketX },
         { label: 'Student Outpass History', to: '/warden/outpasses/students', icon: History },
-        { label: 'Outpass Reports', to: '/warden/outpass-reports', icon: ClipboardMinus },
+        { label: 'Outpass Notices', to: '/warden/outpasses/notifications', icon: Bell },
       ],
     },
   ], { complaintsLabel: 'Hostel Complaints' }),
-  mentor: approverNav('/mentor', { students: 'Assigned Students', pending: 'Pending Approvals' }),
+  mentor: approverNav('/mentor', { students: 'Assigned Students', pending: 'Pending Approvals', forwarded: 'Forwarded to HOD' }),
   hod: approverNav('/hod', { students: 'Department Students', pending: 'Pending HOD Approvals', forwarded: 'Forwarded to AD' }),
   ad: approverNav('/ad', { students: 'School Students', pending: 'Pending AD Approvals', forwarded: 'Forwarded Onward' }),
   dean: approverNav('/dean', {
-    students: 'Students', pending: 'Pending Final Approvals', approved: 'Approved Outpasses', rejected: 'Rejected Applications', reports: 'Department Reports', departments: true, analytics: true,
+    students: 'Students', pending: 'Pending Final Approvals', approved: 'Approved Outpasses', rejected: 'Rejected Applications', departments: true, analytics: true,
   }),
   estate_manager: consoleNav('/estate'),
   supervisor: consoleNav('/supervisor'),
@@ -313,3 +299,19 @@ export const NAVIGATION = {
     },
   ],
 };
+
+/** Extra section for the one super admin, above the regular admin menu. */
+export const SUPER_ADMIN_NAV = Object.freeze({
+  title: 'Super Admin',
+  items: [
+    { label: 'Super Admin Overview', to: '/admin/super', icon: Crown, end: true },
+    { label: 'All Users', to: '/admin/super/users', icon: Users },
+  ],
+});
+
+/** The sidebar of a signed-in user: their role's menu, plus the super admin section for the super admin. */
+export function navigationFor(role, user) {
+  const sections = NAVIGATION[role] ?? [];
+  if (role !== 'admin' || !user?.isSuperAdmin) return sections;
+  return [sections[0], SUPER_ADMIN_NAV, ...sections.slice(1)];
+}

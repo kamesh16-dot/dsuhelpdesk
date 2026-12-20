@@ -3,10 +3,10 @@ import Avatar from '@/components/ui/Avatar.jsx';
 import { Dropdown, DropdownItem, DropdownLabel, DropdownSeparator } from '@/components/ui/Dropdown.jsx';
 import Logo from '@/components/ui/Logo.jsx';
 import NotificationBell from '@/components/notifications/NotificationBell.jsx';
-import { ROLE_META } from '@/constants/roles.js';
+import { roleMetaFor } from '@/constants/roles.js';
 
 export default function Topbar({ role, user, onOpenMenu, onLogout }) {
-  const meta = ROLE_META[role];
+  const meta = roleMetaFor(role, user);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md">

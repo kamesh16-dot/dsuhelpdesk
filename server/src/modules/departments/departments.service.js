@@ -241,3 +241,17 @@ export async function updateStateClassification(actor, id, input) {
     return stateDto(after);
   });
 }
+
+/** Delete a state classification. Soft delete: complaints filed under it keep showing it. */
+export async function deleteStateClassification(actor, id) {
+  await withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM state_classifications WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
+    const before = rows[0];
+    if (!before) throw ApiError.notFound('Classification not found.', 'NOT_FOUND');
+    await db.query('UPDATE state_classifications SET deleted_at = now(), is_active = false WHERE id = $1', [id]);
+    await recordAdminAction(db, actor, {
+      action: 'state_classification.deleted', entityType: 'state_classification', entityId: id,
+      entityLabel: `${before.name} (${before.code})`, previous: { code: before.code, name: before.name },
+    });
+  });
+}

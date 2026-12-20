@@ -7,7 +7,6 @@ const OutpassDashboardPage = page(() => import('@/features/outpass/pages/Outpass
 const OutpassListPage = page(() => import('@/features/outpass/pages/OutpassListPage.jsx'));
 const OutpassDetailPage = page(() => import('@/features/outpass/pages/OutpassDetailPage.jsx'));
 const OutpassStudentsPage = page(() => import('@/features/outpass/pages/OutpassStudentsPage.jsx'));
-const OutpassReportsPage = page(() => import('@/features/outpass/pages/OutpassReportsPage.jsx'));
 const OutpassAnalyticsPage = page(() => import('@/features/outpass/pages/OutpassAnalyticsPage.jsx'));
 const DeanDepartmentsPage = page(() => import('@/features/outpass/pages/DeanDepartmentsPage.jsx'));
 const ApplyOutpassPage = page(() => import('@/features/outpass/pages/ApplyOutpassPage.jsx'));
@@ -44,7 +43,7 @@ export const studentOutpassRoutes = [
 ];
 
 /** Mentor, HOD, AD and dean portals have the same pages; only the wording and what the server returns differ. */
-const approverRoutes = ({ students, pending, forwardedTo, reports }) => [
+const approverRoutes = ({ students, pending, forwardedTo }) => [
   { index: true, element: <OutpassDashboardPage /> },
   { path: 'students', element: <OutpassStudentsPage title={students} description="Choose a student to see their outpasses." /> },
   // The Academic Hierarchy page was removed from every portal; old links go to the dashboard.
@@ -56,14 +55,13 @@ const approverRoutes = ({ students, pending, forwardedTo, reports }) => [
   list('rejected', 'Rejected', { view: 'rejected' }, 'Applications you rejected.', 'You have not rejected any'),
   list('history', 'Approval History', { view: 'history' }, 'Every decision you made.', 'No decisions yet'),
   ...(forwardedTo ? [list('forwarded', `Forwarded to ${forwardedTo}`, { view: 'forwarded' }, 'Approved by you and still waiting for a later approval.', 'Nothing is waiting further on')] : []),
-  { path: 'outpass-reports', element: <OutpassReportsPage title={reports} /> },
   detail,
 ];
-export const mentorRoutes = approverRoutes({ students: 'Assigned Students', pending: 'Pending Approvals', forwardedTo: 'HOD', reports: 'Reports' });
-export const hodRoutes = approverRoutes({ students: 'Department Students', pending: 'Pending HOD Approvals', forwardedTo: 'AD', reports: 'Reports' });
-export const adRoutes = approverRoutes({ students: 'School Students', pending: 'Pending AD Approvals', forwardedTo: 'Dean / Warden', reports: 'Reports' });
+export const mentorRoutes = approverRoutes({ students: 'Assigned Students', pending: 'Pending Approvals', forwardedTo: 'HOD' });
+export const hodRoutes = approverRoutes({ students: 'Department Students', pending: 'Pending HOD Approvals', forwardedTo: 'AD' });
+export const adRoutes = approverRoutes({ students: 'School Students', pending: 'Pending AD Approvals', forwardedTo: 'Dean / Warden' });
 export const deanRoutes = [
-  ...approverRoutes({ students: 'Students', pending: 'Pending Dean Approvals', forwardedTo: 'Hostel Warden', reports: 'Department Reports' }),
+  ...approverRoutes({ students: 'Students', pending: 'Pending Dean Approvals', forwardedTo: 'Hostel Warden' }),
   { path: 'departments', element: <DeanDepartmentsPage /> },
   { path: 'outpass-analytics', element: <OutpassAnalyticsPage /> },
 ];
@@ -79,7 +77,6 @@ export const wardenOutpassRoutes = [
   list('valid', 'Currently Valid Outpasses', { view: 'valid' }, 'Approved outpasses whose return time has not passed yet.', 'No valid outpasses right now'),
   { path: 'outpasses/students', element: <OutpassStudentsPage title="Student Outpass History" description="Choose a student to see their approved outpasses." /> },
   { path: 'outpasses/notifications', element: <WardenNoticesPage /> },
-  { path: 'outpass-reports', element: <OutpassReportsPage title="Hostel Reports" initial="hostel" /> },
   detail,
 ];
 
@@ -112,7 +109,6 @@ export const adminOutpassRoutes = [
   { path: 'academic-hierarchy', element: <Navigate to="/admin/academic" replace /> },
   { path: 'outpass-policies', element: <OutpassPoliciesPage /> },
   { path: 'university-calendar', element: <UniversityCalendarPage /> },
-  { path: 'outpass-reports', element: <OutpassReportsPage title="Outpass Reports" initial="monthly" /> },
   { path: 'outpass-schedules', element: <OutpassSchedulesPage /> },
   { path: 'outpass-audit', element: <OutpassAuditPage /> },
   users('mentors', 'mentor'),

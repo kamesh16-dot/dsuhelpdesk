@@ -6,6 +6,7 @@ import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/Card.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
@@ -138,7 +139,23 @@ export default function OutpassPoliciesPage() {
     { key: 'max', header: 'Longest', render: (row) => (row.maxDurationHours ? `${row.maxDurationHours} h` : 'Policy') },
     { key: 'notice', header: 'Notice', render: (row) => (row.minNoticeHours === null ? 'Policy' : `${row.minNoticeHours} h`) },
     { key: 'active', header: 'Status', render: (row) => <Badge tone={row.isActive ? 'green' : 'gray'}>{row.isActive ? 'Active' : 'Off'}</Badge> },
-    { key: 'actions', header: '', render: (row) => <Button size="sm" variant="ghost" leftIcon={PencilLine} aria-label={`Edit ${row.name}`} onClick={() => setEditing({ type: row })} /> },
+    {
+      key: 'actions',
+      header: '',
+      render: (row) => (
+        <div className="flex justify-end gap-1">
+          <Button size="sm" variant="ghost" leftIcon={PencilLine} aria-label={`Edit ${row.name}`} onClick={() => setEditing({ type: row })} />
+          <DeleteButton
+            iconOnly
+            title={`Delete ${row.name}?`}
+            message="Only a type no outpass has used yet can be deleted; otherwise switch it off so students can't choose it."
+            success="Outpass type deleted."
+            onDelete={() => outpassAdminApi.types.remove(row.id)}
+            onDeleted={types.reload}
+          />
+        </div>
+      ),
+    },
   ];
   return (
     <>

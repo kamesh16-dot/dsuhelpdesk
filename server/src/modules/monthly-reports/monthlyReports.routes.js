@@ -62,6 +62,10 @@ router.delete('/recipients/:id', byId, async (req, res) => {
 });
 
 router.get('/:id', byId, async (req, res) => sendSuccess(res, await service.getReport(req.validated.params.id)));
+router.delete('/:id', byId, async (req, res) => {
+  await service.deleteReport(actorFrom(req), req.validated.params.id);
+  sendSuccess(res, null, { message: 'Report deleted.' });
+});
 
 router.get('/:id/download', byId, validate({ query: z.object({ format: z.enum(['pdf', 'csv']).default('pdf') }) }), async (req, res) => {
   const file = await service.downloadReport(actorFrom(req), req.validated.params.id, req.validated.query.format);

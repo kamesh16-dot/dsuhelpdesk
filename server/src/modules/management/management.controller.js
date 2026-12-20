@@ -32,6 +32,10 @@ export async function setUserStatus(req, res) {
   const user = await management.setUserStatus(actorFrom(req), id(req), req.body);
   sendSuccess(res, user, { message: user.isActive ? 'Account activated.' : 'Account deactivated and signed out everywhere.' });
 }
+export async function deleteUser(req, res) {
+  await management.deleteUser(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Account deleted.' });
+}
 export async function resetUserPassword(req, res) {
   sendSuccess(res, await management.resetUserPassword(actorFrom(req), id(req), req.body), {
     message: 'Password reset. The user must choose a new password at next sign-in.',
@@ -61,6 +65,10 @@ export async function listStates(_req, res) {
 export async function createState(req, res) {
   sendCreated(res, await departments.createStateClassification(actorFrom(req), req.body), { message: 'Classification added.' });
 }
+export async function deleteState(req, res) {
+  await departments.deleteStateClassification(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Classification deleted.' });
+}
 export async function updateState(req, res) {
   sendSuccess(res, await departments.updateStateClassification(actorFrom(req), id(req), req.body), { message: 'Classification updated.' });
 }
@@ -77,6 +85,10 @@ export async function deactivateStudent(req, res) {
   sendSuccess(res, await lifecycle.deactivateStudent(actorFrom(req), id(req), req.body), {
     message: 'Student account deactivated successfully. Previous complaint records have been preserved.',
   });
+}
+export async function deleteStudent(req, res) {
+  await lifecycle.deleteStudent(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Student account deleted.' });
 }
 export async function reactivateStudent(req, res) {
   sendSuccess(res, await lifecycle.reactivateStudent(actorFrom(req), id(req), req.body), { message: 'Student account reactivated.' });

@@ -9,7 +9,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
 import EmptyState from '@/components/ui/EmptyState.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import Modal from '@/components/ui/Modal.jsx';
-import PageHeader from '@/components/ui/PageHeader.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
 import Select from '@/components/ui/Select.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
@@ -23,6 +22,7 @@ import { SimpleTable } from '../components/ReportUI.jsx';
 import { useReportsBase } from '../useReportFilters.js';
 import { fmtPeriod } from '../reportUtils.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
+import ReportHeader from '../components/ReportHeader.jsx';
 
 const REPORT_STATUS = {
   queued: { label: 'Queued', tone: 'gray' }, generating: { label: 'Generating', tone: 'blue' }, generated: { label: 'Generated', tone: 'indigo' },
@@ -72,7 +72,7 @@ export default function ReportHistoryPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Reports & Analytics" title="Report History" description="Generated reports, automated runs and email delivery." />
+      <ReportHeader eyebrow="Reports & Analytics" title="Report History" description="Generated reports, automated runs and email delivery." />
       {isAdmin && (
         <Tabs value={tab} onChange={(v) => setParams(v === 'deliveries' ? { tab: v } : {})}
           tabs={[{ value: 'reports', label: 'Reports' }, { value: 'deliveries', label: 'Email delivery logs' }]} />

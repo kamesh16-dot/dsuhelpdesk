@@ -33,6 +33,11 @@ export async function updateBlock(req, res) {
   await service.updateBlock(actorFrom(req), id(req), req.body);
   sendSuccess(res, null, { message: 'Block updated.' });
 }
+export async function remove(req, res) {
+  await service.deleteHostel(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Hostel deleted.' });
+}
+
 export async function deleteBlock(req, res) {
   await service.deleteBlock(actorFrom(req), id(req));
   sendSuccess(res, null, { message: 'Block deleted.' });

@@ -1,11 +1,30 @@
 import { reportsApi } from '@/api/reports.api.js';
 import { Card } from '@/components/ui/Card.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
+import { tableSection } from '@/utils/csv.js';
 import { Bars } from '../components/charts.jsx';
 import ReportPage from '../components/ReportPage.jsx';
 import { ChartCard, SimpleTable } from '../components/ReportUI.jsx';
 import { useReportsBase } from '../useReportFilters.js';
 import { SERIES, fmtHours, fmtNum, useReport } from '../reportUtils.js';
+
+const COLUMNS = [
+  { key: 'name', label: 'Staff', render: (r) => <span className="whitespace-nowrap"><span className="font-medium text-slate-900">{r.name}</span><span className="block text-xs text-slate-500">{r.staff_code}{r.department ? ` · ${r.department}` : ''}</span></span> },
+  { key: 'staff_code', label: 'Staff ID', csvOnly: true },
+  { key: 'department', label: 'Department', csvOnly: true },
+  { key: 'assigned', label: 'Assigned', align: 'right' },
+  { key: 'completed', label: 'Completed', align: 'right' },
+  { key: 'pending', label: 'Pending', align: 'right' },
+  { key: 'overdue', label: 'Overdue', align: 'right' },
+  { key: 'avg_response_hours', label: 'Avg response', align: 'right', render: (r) => fmtHours(r.avg_response_hours) },
+  { key: 'avg_resolution_hours', label: 'Avg resolution', align: 'right', render: (r) => fmtHours(r.avg_resolution_hours) },
+  { key: 'completion_rate', label: 'Completion', align: 'right', render: (r) => fmtNum(r.completion_rate, '%') },
+  { key: 'sla_compliance', label: 'SLA', align: 'right', render: (r) => fmtNum(r.sla_compliance, '%') },
+  { key: 'reopened', label: 'Reopened', align: 'right' },
+  { key: 'satisfaction', label: 'Rating', align: 'right', render: (r) => fmtNum(r.satisfaction, '/5') },
+  { key: 'workload', label: 'Workload', align: 'right' },
+];
+const TEAM = [['Assigned', 'assigned'], ['Completed', 'completed'], ['Pending', 'pending'], ['Overdue', 'overdue'], ['Completion %', 'completion_rate'], ['Current workload', 'workload']];
 
 export default function StaffPerformancePage() {
   const { isStaff } = useReportsBase();
@@ -17,13 +36,17 @@ export default function StaffPerformancePage() {
 
   return (
     <ReportPage title={isStaff ? 'My Performance' : 'Staff Performance'} description="Assignments made in the period"
-      reportType={isStaff ? undefined : 'staff'} report={report} period={data?.period} hide={isStaff ? ['hostel', 'staff'] : []}>
+      reportType={isStaff ? undefined : 'staff'} report={report} period={data?.period} hide={isStaff ? ['hostel', 'staff'] : []}
+      csv={() => [
+        { title: 'Team summary', columns: [{ header: 'Measure', value: (r) => r[0] }, { header: 'Value', value: (r) => team?.[r[1]] }], rows: TEAM },
+        tableSection(isStaff ? 'My work' : 'Individual performance', COLUMNS, rows),
+      ]}>
       <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Team summary">
         {[['Assigned', team?.assigned], ['Completed', team?.completed], ['Pending', team?.pending], ['Overdue', team?.overdue],
           ['Completion', fmtNum(team?.completion_rate, '%')], ['Current workload', team?.workload]].map(([label, value]) => (
           <Card key={label} className="p-4">
             <p className="text-xs font-medium text-slate-500">{label}</p>
-            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</p>
+            <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">{loading && !data ? <Skeleton className="h-7 w-12" /> : value ?? 0}</div>
           </Card>
         ))}
       </section>
@@ -45,20 +68,7 @@ export default function StaffPerformancePage() {
       <ChartCard title={isStaff ? 'My work' : 'Individual performance'}
         info="Completion % excludes work re-assigned to someone else. SLA = completed by the complaint’s due time." {...chart} empty={!rows.length}
         emptyText="No assignments in this period.">
-        <SimpleTable rows={rows} columns={[
-          { key: 'name', label: 'Staff', render: (r) => <span className="whitespace-nowrap"><span className="font-medium text-slate-900">{r.name}</span><span className="block text-xs text-slate-500">{r.staff_code}{r.department ? ` · ${r.department}` : ''}</span></span> },
-          { key: 'assigned', label: 'Assigned', align: 'right' },
-          { key: 'completed', label: 'Completed', align: 'right' },
-          { key: 'pending', label: 'Pending', align: 'right' },
-          { key: 'overdue', label: 'Overdue', align: 'right' },
-          { key: 'avg_response_hours', label: 'Avg response', align: 'right', render: (r) => fmtHours(r.avg_response_hours) },
-          { key: 'avg_resolution_hours', label: 'Avg resolution', align: 'right', render: (r) => fmtHours(r.avg_resolution_hours) },
-          { key: 'completion_rate', label: 'Completion', align: 'right', render: (r) => fmtNum(r.completion_rate, '%') },
-          { key: 'sla_compliance', label: 'SLA', align: 'right', render: (r) => fmtNum(r.sla_compliance, '%') },
-          { key: 'reopened', label: 'Reopened', align: 'right' },
-          { key: 'satisfaction', label: 'Rating', align: 'right', render: (r) => fmtNum(r.satisfaction, '/5') },
-          { key: 'workload', label: 'Workload', align: 'right' },
-        ]} />
+        <SimpleTable rows={rows} columns={COLUMNS.filter((c) => !c.csvOnly)} />
       </ChartCard>
     </ReportPage>
   );

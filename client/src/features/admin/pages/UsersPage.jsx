@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button.jsx';
 import { Card } from '@/components/ui/Card.jsx';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import { FilterBar, FilterSelect } from '@/components/ui/FilterBar.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
@@ -82,7 +83,7 @@ export default function UsersPage({ role }) {
       header: 'Role',
       render: (row) => (
         <div>
-          <Badge tone={ROLE_TONES[row.role] ?? 'gray'}>{ROLE_META[row.role]?.short ?? row.role}</Badge>
+          <Badge tone={row.isSuperAdmin ? 'amber' : (ROLE_TONES[row.role] ?? 'gray')}>{row.isSuperAdmin ? 'Super Admin' : (ROLE_META[row.role]?.short ?? row.role)}</Badge>
           {row.designation && <p className="mt-0.5 text-xs text-slate-500">{row.designation}</p>}
         </div>
       ),
@@ -105,15 +106,27 @@ export default function UsersPage({ role }) {
     {
       key: 'actions',
       header: '',
-      render: (row) => (
+      render: (row) => (row.role === 'admin' && !me.isSuperAdmin ? (
+        <span className="block text-right text-xs text-slate-400" title="Only the super admin can change administrator accounts">Super admin only</span>
+      ) : (
         <div className="flex justify-end gap-1">
           <Button size="sm" variant="ghost" leftIcon={PencilLine} aria-label={`Edit ${row.fullName}`} onClick={() => setDialog({ type: 'edit', user: row })} />
           <Button size="sm" variant="ghost" leftIcon={KeyRound} aria-label={`Reset password for ${row.fullName}`} onClick={() => setDialog({ type: 'reset', user: row })} />
-          {row.id !== me.id && (
+          {row.id !== me.id && !row.isSuperAdmin && (
             <Button size="sm" variant="ghost" leftIcon={Power} aria-label={row.isActive ? `Deactivate ${row.fullName}` : `Activate ${row.fullName}`} onClick={() => setDialog({ type: 'status', user: row })} />
           )}
+          {row.id !== me.id && !row.isActive && !row.isSuperAdmin && (
+            <DeleteButton
+              iconOnly
+              title={`Delete ${row.fullName}?`}
+              message="The account is removed and can no longer sign in; its history stays in the audit log. Hand over any open complaints, departments or faculty assignments first."
+              success="User deleted."
+              onDelete={() => adminApi.users.remove(row.id)}
+              onDeleted={reload}
+            />
+          )}
         </div>
-      ),
+      )),
     },
   ];
 

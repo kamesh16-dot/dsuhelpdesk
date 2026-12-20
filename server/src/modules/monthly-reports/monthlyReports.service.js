@@ -93,6 +93,21 @@ async function requireReport(id, db = pool) {
   return rows[0];
 }
 
+/**
+ * Delete a generated report with its delivery log and download history (they
+ * cascade). Emails of it still waiting in the queue are dropped with it.
+ */
+export async function deleteReport(actor, id) {
+  await withTransaction(async (db) => {
+    const report = await requireReport(id, db);
+    await db.query('DELETE FROM monthly_reports WHERE id = $1', [id]);
+    await recordAdminAction(db, actor, {
+      action: 'monthly_report.deleted', entityType: 'monthly_report', entityId: id,
+      entityLabel: `Monthly report ${report.period_start}`, previous: { periodStart: report.period_start, periodEnd: report.period_end },
+    });
+  });
+}
+
 export async function getReport(id) {
   const row = await requireReport(id);
   const [deliveries, downloads] = await Promise.all([

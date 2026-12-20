@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BellOff, CheckCheck } from 'lucide-react';
+import { BellOff, CheckCheck, Trash2 } from 'lucide-react';
 import { notificationsApi } from '@/api/notifications.api.js';
 import NotificationItem from '@/components/notifications/NotificationItem.jsx';
 import Button from '@/components/ui/Button.jsx';
@@ -14,6 +14,7 @@ import Tabs from '@/components/ui/Tabs.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
+import { getErrorMessage } from '@/utils/errors.js';
 
 const PAGE_SIZE = 15;
 
@@ -33,6 +34,16 @@ export default function NotificationsPage() {
     if (!notification.isRead) await notificationsApi.markRead(notification.id).catch(() => {});
     if (notification.link) navigate(notification.link);
     else reload();
+  };
+
+  const remove = async (notification) => {
+    try {
+      await notificationsApi.remove(notification.id);
+      toast.success('Notification deleted.');
+      reload();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
   };
 
   const markAll = async () => {
@@ -78,8 +89,20 @@ export default function NotificationsPage() {
         ) : data.items.length ? (
           <ul className="divide-y divide-slate-100">
             {data.items.map((notification) => (
-              <li key={notification.id}>
-                <NotificationItem notification={notification} onOpen={open} />
+              <li key={notification.id} className="flex items-start">
+                <div className="min-w-0 flex-1">
+                  <NotificationItem notification={notification} onOpen={open} />
+                </div>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="mr-3 mt-4 shrink-0"
+                  aria-label={`Delete notification: ${notification.title}`}
+                  title="Delete"
+                  onClick={() => remove(notification)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </Button>
               </li>
             ))}
           </ul>

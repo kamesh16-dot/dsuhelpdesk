@@ -6,4 +6,5 @@ export const notificationsApi = {
   unreadCount: () => http.get('/notifications/unread-count').then((res) => res.data.data.unreadCount),
   markRead: (id) => http.post(`/notifications/${id}/read`).then(unwrap),
   markAllRead: () => http.post('/notifications/read-all').then(unwrap),
+  remove: (id) => http.delete(`/notifications/${id}`).then(unwrap),
 };

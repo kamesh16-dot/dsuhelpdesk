@@ -12,7 +12,6 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import { DateInput, FilterBar, FilterSelect } from '@/components/ui/FilterBar.jsx';
-import PageHeader from '@/components/ui/PageHeader.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
 import { Stars } from '@/components/ui/StarRating.jsx';
 import Tabs from '@/components/ui/Tabs.jsx';
@@ -23,6 +22,7 @@ import { useFilters } from '@/hooks/useFilters.js';
 import { downloadCsv } from '@/utils/csv.js';
 import { formatDate, formatRelative } from '@/utils/format.js';
 import { toOptions, useLookups } from '../hooks/useLookups.js';
+import ReportHeader from '@/features/reports/components/ReportHeader.jsx';
 
 const isoDay = (date) => date.toISOString().slice(0, 10);
 const daysAgo = (days) => isoDay(new Date(Date.now() - days * 86_400_000));
@@ -87,7 +87,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader
+      <ReportHeader
         title="Reports & analytics"
         description="Complaint volumes, resolution times, staff performance and student satisfaction for the period you choose."
       />

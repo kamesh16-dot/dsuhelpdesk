@@ -122,7 +122,7 @@ export async function findProfileById(userId, db = pool) {
     `SELECT u.id, u.role, u.full_name, u.email, u.mobile, u.is_active, u.must_change_password,
             u.last_login_at, u.created_at,
             -- admin
-            a.admin_code, a.designation,
+            a.admin_code, a.designation, COALESCE(a.is_super_admin, FALSE) AS is_super_admin,
             -- warden / estate manager / supervisor
             mg.employee_code, mg.designation AS management_designation,
             COALESCE((SELECT json_agg(json_build_object('hostelId', hs.hostel_id, 'hostelName', hh.name, 'hostelCode', hh.code,

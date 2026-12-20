@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, DoorOpen, FileSpreadsheet, Pencil, Power, QrCode, UserCheck } from 'lucide-react';
 import { adminApi } from '@/api/admin.api.js';
 import Alert from '@/components/ui/Alert.jsx';
@@ -7,6 +7,7 @@ import Avatar from '@/components/ui/Avatar.jsx';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
@@ -28,6 +29,7 @@ import { STUDENT_ACCOUNT_STATUS, STUDENT_SOURCE, roomLabel } from '../students/s
 export default function RosterStudentPage() {
   const { id } = useParams();
   const toast = useToast();
+  const navigate = useNavigate();
   const { base } = useConsole();
   const { data, loading, error, reload } = useAsync((signal) => adminApi.students.getRoster(id, { signal }), [id]);
   const [modal, setModal] = useState(null);
@@ -67,6 +69,14 @@ export default function RosterStudentPage() {
           {s.isActive
             ? <Button variant="ghost" leftIcon={Power} onClick={() => setModal('deactivate')}>Deactivate</Button>
             : <Button variant="secondary" leftIcon={UserCheck} onClick={() => setActive(true).catch(() => {})}>Re-activate</Button>}
+          <DeleteButton
+            title={`Remove ${s.fullName} from the roster?`}
+            message="Use this for an entry added by mistake. The student has not registered, so no account or history is lost; they can't register until added again."
+            label="Remove"
+            success="Roster entry removed."
+            onDelete={() => adminApi.students.removeRoster(s.id)}
+            onDeleted={() => navigate(`${base}/students`)}
+          />
         </div>
       </div>
 

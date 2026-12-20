@@ -1,5 +1,6 @@
 import { BedDouble, FileSpreadsheet, GraduationCap, MessageSquareWarning, QrCode, UserCheck, UserPlus, UserRoundX, Users } from 'lucide-react';
 import { reportsApi } from '@/api/reports.api.js';
+import { tableSection } from '@/utils/csv.js';
 import { Bars, Donut, TimeLines } from '../components/charts.jsx';
 import ReportPage from '../components/ReportPage.jsx';
 import { ChartCard, KpiCard } from '../components/ReportUI.jsx';
@@ -29,6 +30,12 @@ const groupTable = (label) => ({
  * Student analytics: real counts from accounts and the roster, scoped to the
  * viewer's hostels. Aggregates only; no names or contact details.
  */
+const KPI_COLUMNS = [{ key: 'label', label: 'Measure' }, { key: 'value', label: 'Value' }];
+const TREND_COLUMNS = (label) => [{ key: 'bucket', label: 'Period' }, { key: 'registered', label: 'Registered', align: 'right' }, { key: 'added', label, align: 'right' }];
+const OCCUPANCY_COLUMNS = [{ key: 'name', label: 'Hostel' }, { key: 'beds', label: 'Beds', align: 'right' }, { key: 'occupied', label: 'Occupied', align: 'right' }, { key: 'reserved', label: 'Reserved', align: 'right' }, { key: 'free', label: 'Free', align: 'right' }, { key: 'rate', label: 'Occupancy %', align: 'right' }];
+const COMPLAINT_COLUMNS = [{ key: 'bucket', label: 'Period' }, { key: 'complaints', label: 'Complaints', align: 'right' }, { key: 'students', label: 'Students', align: 'right' }];
+const IMPORT_COLUMNS = [{ key: 'month', label: 'Month' }, { key: 'sessions', label: 'Imports', align: 'right' }, { key: 'imported', label: 'Added', align: 'right' }, { key: 'updated', label: 'Updated', align: 'right' }, { key: 'failed', label: 'Failed', align: 'right' }];
+
 export default function StudentAnalyticsPage() {
   const report = useReport((filters, { signal }) => reportsApi.students(filters, { signal }));
   const { data, loading, error, reload } = report;
@@ -41,7 +48,19 @@ export default function StudentAnalyticsPage() {
 
   return (
     <ReportPage title="Student Analytics" description="Students, registrations, rooms and imports" reportType="students" report={report} period={data?.period}
-      hide={['category', 'priority', 'status', 'staff']}>
+      hide={['category', 'priority', 'status', 'staff']}
+      csv={() => [
+        tableSection('Key figures', KPI_COLUMNS, data.kpis),
+        tableSection('Students by hostel', groupTable('Hostel').columns, hostels),
+        tableSection('Department distribution', groupTable('Department').columns, data.departments),
+        tableSection('Registration trend', TREND_COLUMNS('Added to roster'), data.registrations?.points),
+        tableSection('Academic year', groupTable('Year').columns, years),
+        tableSection('Account status', groupTable('Status').columns, data.accountStatus),
+        tableSection('Hostel occupancy', OCCUPANCY_COLUMNS, occupancy),
+        tableSection('How students were added', groupTable('Source').columns, data.sources),
+        tableSection('Student complaints', COMPLAINT_COLUMNS, data.complaints?.points),
+        tableSection('Monthly bulk imports', IMPORT_COLUMNS, data.imports),
+      ]}>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         {(data?.kpis ?? Array.from({ length: 14 }, (_, i) => ({ key: i }))).map((k) => <KpiCard key={k.key} kpi={k} icon={ICONS[k.key]} loading={loading} />)}
       </div>
@@ -55,7 +74,7 @@ export default function StudentAnalyticsPage() {
           <Donut items={slices(data?.departments)} centerLabel="students" />
         </ChartCard>
         <ChartCard title="Registration trend" info="QR registrations and students added to the roster (manual or import)" {...card} empty={!data?.registrations?.points?.length}
-          table={{ columns: [{ key: 'bucket', label: 'Period' }, { key: 'registered', label: 'Registered', align: 'right' }, { key: 'added', label: 'Added to roster', align: 'right' }], rows: data?.registrations?.points ?? [], rowKey: (r) => r.bucket }}>
+          table={{ columns: TREND_COLUMNS('Added to roster'), rows: data?.registrations?.points ?? [], rowKey: (r) => r.bucket }}>
           <TimeLines data={data?.registrations?.points ?? []} granularity={data?.registrations?.granularity}
             series={[{ key: 'registered', name: 'Registered (QR)', color: SERIES[0] }, { key: 'added', name: 'Added to roster', color: SERIES[1] }]} />
         </ChartCard>
@@ -66,7 +85,7 @@ export default function StudentAnalyticsPage() {
           <Donut items={slices(data?.accountStatus)} centerLabel="students" />
         </ChartCard>
         <ChartCard title="Hostel occupancy" info="Beds in active rooms: occupied by registered students, reserved for roster entries, and free" {...card} empty={!occupancy.length}
-          table={{ columns: [{ key: 'name', label: 'Hostel' }, { key: 'beds', label: 'Beds', align: 'right' }, { key: 'occupied', label: 'Occupied', align: 'right' }, { key: 'reserved', label: 'Reserved', align: 'right' }, { key: 'free', label: 'Free', align: 'right' }, { key: 'rate', label: 'Occupancy %', align: 'right' }], rows: occupancy, rowKey: (r) => r.code }}>
+          table={{ columns: OCCUPANCY_COLUMNS, rows: occupancy, rowKey: (r) => r.code }}>
           <Bars horizontal data={occupancy} series={[
             { key: 'occupied', name: 'Occupied', color: SERIES[0], stackId: 'o' },
             { key: 'reserved', name: 'Reserved', color: SERIES[1], stackId: 'o' },
@@ -77,12 +96,12 @@ export default function StudentAnalyticsPage() {
           <Donut items={slices(data?.sources)} centerLabel="students" />
         </ChartCard>
         <ChartCard title="Student complaints" info="Complaints raised by students in the period" {...card} empty={!data?.complaints?.points?.length}
-          table={{ columns: [{ key: 'bucket', label: 'Period' }, { key: 'complaints', label: 'Complaints', align: 'right' }, { key: 'students', label: 'Students', align: 'right' }], rows: data?.complaints?.points ?? [], rowKey: (r) => r.bucket }}>
+          table={{ columns: COMPLAINT_COLUMNS, rows: data?.complaints?.points ?? [], rowKey: (r) => r.bucket }}>
           <TimeLines data={data?.complaints?.points ?? []} granularity={data?.complaints?.granularity}
             series={[{ key: 'complaints', name: 'Complaints', color: SERIES[0] }, { key: 'students', name: 'Students raising complaints', color: SERIES[2] }]} />
         </ChartCard>
         <ChartCard title="Monthly bulk imports" info="Last 12 months" className="lg:col-span-2" {...card} empty={!data?.imports?.some((m) => m.sessions)}
-          table={{ columns: [{ key: 'month', label: 'Month' }, { key: 'sessions', label: 'Imports', align: 'right' }, { key: 'imported', label: 'Added', align: 'right' }, { key: 'updated', label: 'Updated', align: 'right' }, { key: 'failed', label: 'Failed', align: 'right' }], rows: data?.imports ?? [], rowKey: (r) => r.month }}>
+          table={{ columns: IMPORT_COLUMNS, rows: data?.imports ?? [], rowKey: (r) => r.month }}>
           <Bars data={(data?.imports ?? []).map((m) => ({ ...m, name: m.month }))} series={[
             { key: 'imported', name: 'Added', color: SERIES[0] },
             { key: 'updated', name: 'Updated', color: SERIES[1] },

@@ -99,7 +99,7 @@ describe('POST /api/student/complaints', () => {
     );
     const admins = rows.filter((row) => row.role === 'admin');
     const students = rows.filter((row) => row.role === 'student');
-    assert.equal(admins.length, 3);
+    assert.equal(admins.length, 4, 'three admins and the super admin');
     assert.ok(admins.every((row) => row.type === 'complaint.emergency' && row.title.startsWith('Emergency:')));
     assert.equal(students.length, 1);
     assert.equal(students[0].type, 'complaint.submitted');

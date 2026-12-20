@@ -8,7 +8,7 @@ export function getRequestMeta(req) {
 
 /** The signed-in user performing an action, plus request metadata for the audit trail. */
 export function actorFrom(req) {
-  return { id: req.user.id, role: req.user.role, fullName: req.user.fullName, ...getRequestMeta(req) };
+  return { id: req.user.id, role: req.user.role, isSuperAdmin: req.user.isSuperAdmin === true, fullName: req.user.fullName, ...getRequestMeta(req) };
 }
 
 /** Pagination from validated query params, with a safe page-size ceiling. */

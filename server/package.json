@@ -20,7 +20,8 @@
     "qr:links": "node scripts/qr-links.js",
     "email:test": "node scripts/email-test.js",
     "db:backup": "node scripts/db-backup.js",
-    "jobs:run": "node scripts/jobs-run.js"
+    "jobs:run": "node scripts/jobs-run.js",
+    "superadmin": "node scripts/super-admin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

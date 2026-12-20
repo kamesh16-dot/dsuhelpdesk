@@ -5,6 +5,7 @@ import Alert from '@/components/ui/Alert.jsx';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import DescriptionList from '@/components/ui/DescriptionList.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
@@ -35,7 +36,7 @@ const ACTION_LABELS = {
  * reactivate, suspend and edit the academic record; wardens can recommend a
  * deactivation for the admin to decide. History is append-only.
  */
-export default function StudentLifecycleCard({ student, onChanged }) {
+export default function StudentLifecycleCard({ student, onChanged, onDeleted }) {
   const { isAdmin, role, api } = useConsole();
   const toast = useToast();
   const [dialog, setDialog] = useState(null);
@@ -86,9 +87,20 @@ export default function StudentLifecycleCard({ student, onChanged }) {
                 Edit academic record
               </Button>
               {deactivated ? (
-                <Button size="sm" variant="success" leftIcon={UserCheck} onClick={() => setDialog('reactivate')}>
-                  Reactivate
-                </Button>
+                <>
+                  <Button size="sm" variant="success" leftIcon={UserCheck} onClick={() => setDialog('reactivate')}>
+                    Reactivate
+                  </Button>
+                  <DeleteButton
+                    size="sm"
+                    label="Delete account"
+                    title={`Delete ${student.fullName}'s account?`}
+                    message="The student can no longer sign in, their bed is freed and their roster entry is closed. Complaints and outpass records are kept for reports."
+                    success="Student account deleted."
+                    onDelete={() => adminApi.students.remove(student.id)}
+                    onDeleted={onDeleted}
+                  />
+                </>
               ) : (
                 <>
                   {account !== 'suspended' && (

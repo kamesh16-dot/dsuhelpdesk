@@ -6,7 +6,9 @@ import ReasonDialog from '@/components/ui/ReasonDialog.jsx';
 import Select from '@/components/ui/Select.jsx';
 import Textarea from '@/components/ui/Textarea.jsx';
 import EntityFormModal from '@/features/admin/components/EntityFormModal.jsx';
+import { OutpassOverrideDialog } from '@/features/super-admin/components/OverrideDialogs.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
+import { useAuth } from '@/hooks/useAuth.js';
 import { useToast } from '@/hooks/useToast.js';
 import { STAGES } from '../outpassMeta.js';
 
@@ -52,11 +54,27 @@ function ReassignDialog({ outpass, onClose, onDone }) {
   );
 }
 
-export default function AdminActions({ outpass, onChanged }) {
+export default function AdminActions({ outpass, onChanged, onReload }) {
   const toast = useToast();
+  const { user } = useAuth();
   const [dialog, setDialog] = useState(null);
+  // The super admin can decide the stage that is waiting now, on the approver's behalf.
+  const waiting = outpass.approvals?.find((approval) => approval.status === 'PENDING');
+  const canOverride = user?.isSuperAdmin && Boolean(waiting) && outpass.status?.startsWith('PENDING');
   return (
     <>
+      {canOverride && <Button variant="danger" onClick={() => setDialog('override')}>Override decision</Button>}
+      {dialog === 'override' && (
+        <OutpassOverrideDialog
+          outpass={outpass}
+          stageLabel={STAGES.find((stage) => stage.key === waiting.role)?.label}
+          onClose={() => setDialog(null)}
+          onDone={(result) => {
+            toast.success(`Recorded as a super admin override. Status: ${result.status.replaceAll('_', ' ').toLowerCase()}.`);
+            onReload?.();
+          }}
+        />
+      )}
       {outpass.can.reassign && <Button variant="secondary" onClick={() => setDialog('reassign')}>Reassign approval</Button>}
       {outpass.can.revoke && <Button variant="danger" onClick={() => setDialog('revoke')}>Revoke outpass</Button>}
       {dialog === 'reassign' && <ReassignDialog outpass={outpass} onClose={() => setDialog(null)} onDone={onChanged} />}

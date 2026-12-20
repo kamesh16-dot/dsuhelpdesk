@@ -25,6 +25,7 @@ router.post('/rooms', body(createRoomSchema), controller.create);
 router.post('/rooms/bulk', body(bulkRoomsSchema), controller.bulkCreate);
 router.get('/rooms/:id', byId, controller.show);
 router.patch('/rooms/:id', byId, body(updateRoomSchema), controller.update);
+router.delete('/rooms/:id', byId, controller.remove);
 router.post('/rooms/:id/students', byId, body(assignStudentSchema), controller.assignStudent);
 router.post('/rooms/:id/qr/regenerate', byId, controller.regenerateQr);
 router.post('/rooms/:id/qr/status', byId, body(qrStatusSchema), controller.setQrStatus);

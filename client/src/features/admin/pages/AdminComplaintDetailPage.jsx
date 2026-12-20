@@ -6,6 +6,7 @@ import {
   CircleCheckBig,
   CircleSlash,
   ClipboardCheck,
+  Crown,
   Eye,
   FileSearch,
   Forward,
@@ -34,7 +35,9 @@ import ErrorState from '@/components/ui/ErrorState.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
 import ReasonDialog from '@/components/ui/ReasonDialog.jsx';
 import { Stars } from '@/components/ui/StarRating.jsx';
+import { ComplaintOverrideDialog } from '@/features/super-admin/components/OverrideDialogs.jsx';
 import { useAsync } from '@/hooks/useAsync.js';
+import { useAuth } from '@/hooks/useAuth.js';
 import { useConsole } from '@/hooks/useConsole.js';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle.js';
 import { useToast } from '@/hooks/useToast.js';
@@ -131,6 +134,8 @@ export default function AdminComplaintDetailPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const { api, base, role, isAdmin } = useConsole();
+  const { user } = useAuth();
+  const isSuperAdmin = isAdmin && user?.isSuperAdmin;
   const { data, loading, error, reload } = useAsync((signal) => api.complaints.get(id, { signal }), [id, api]);
   const lookups = useLookups();
   const [complaint, setComplaint] = useState(null);
@@ -236,6 +241,17 @@ export default function AdminComplaintDetailPage() {
             </CardBody>
           </Card>
 
+          {isSuperAdmin && (
+            <Card>
+              <CardHeader title="Super admin" description="Set any status, outside the normal workflow." icon={Crown} />
+              <CardBody>
+                <Button variant="danger" leftIcon={Crown} fullWidth className="justify-start" onClick={() => setDialog('override')}>
+                  Override status
+                </Button>
+              </CardBody>
+            </Card>
+          )}
+
           <AssignmentCard assignment={current.assignment} showContact />
 
           {current.assignments?.length > 1 && (
@@ -301,6 +317,9 @@ export default function AdminComplaintDetailPage() {
           onClose={() => setDialog(null)}
           onForwarded={forwarded}
         />
+      )}
+      {dialog === 'override' && (
+        <ComplaintOverrideDialog complaint={current} onClose={() => setDialog(null)} onDone={(next) => updated(next, 'Status changed as a super admin override.')} />
       )}
       {dialog === 'priority' && <PriorityDialog open complaint={current} onClose={() => setDialog(null)} onChanged={(next) => updated(next, 'Priority updated.')} />}
       {reasonConfig && (

@@ -3,8 +3,8 @@ import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router
 import { ChevronDown, LogOut, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar.jsx';
 import Logo from '@/components/ui/Logo.jsx';
-import { NAV_GROUPS, NAVIGATION } from '@/config/navigation.js';
-import { ROLE_META } from '@/constants/roles.js';
+import { NAV_GROUPS, navigationFor } from '@/config/navigation.js';
+import { roleMetaFor } from '@/constants/roles.js';
 import { cn } from '@/utils/cn.js';
 
 const STORAGE_KEY = 'sidebar-open-groups';
@@ -126,8 +126,8 @@ function SearchResults({ sections, query, onNavigate }) {
 }
 
 export default function SidebarContent({ role, user, onNavigate, onLogout, collapsed = false, onToggleCollapsed }) {
-  const sections = NAVIGATION[role] ?? [];
-  const meta = ROLE_META[role];
+  const sections = navigationFor(role, user);
+  const meta = roleMetaFor(role, user);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const navRef = useRef(null);

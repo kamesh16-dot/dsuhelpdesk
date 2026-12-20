@@ -119,6 +119,9 @@ export const ADMINS = [
   { code: 'ADM-03', fullName: 'Hostel Office Admin', email: 'admin3@example.com', designation: 'Hostel Office' },
 ];
 
+/** The one super admin, created only when the database has none (see `npm run superadmin` for an existing database). */
+export const SUPER_ADMIN = { code: 'SUPER-ADMIN', fullName: 'Super Admin', email: 'superadmin@example.com', designation: 'Super Admin' };
+
 export const SETTINGS = [
   {
     key: 'complaints.sla_hours',

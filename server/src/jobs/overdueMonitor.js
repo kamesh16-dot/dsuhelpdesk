@@ -1,9 +1,7 @@
 import { withTransaction } from '../config/db.js';
 import { SQL } from '../constants/complaints.js';
-import { logger } from '../utils/logger.js';
 import * as notifications from '../modules/notifications/notifications.service.js';
 
-const CHECK_EVERY_MINUTES = Number(process.env.OVERDUE_CHECK_MINUTES) || 5;
 
 /**
  * Find open complaints that have passed their target resolution time and alert
@@ -39,15 +37,4 @@ export async function checkOverdueComplaints() {
     }
     return rows.length;
   });
-}
-
-export function startOverdueMonitor() {
-  const run = () =>
-    checkOverdueComplaints()
-      .then((count) => count && logger.info(`Overdue monitor: flagged ${count} complaint(s)`))
-      .catch((err) => logger.error('Overdue monitor failed', err));
-  run();
-  const timer = setInterval(run, CHECK_EVERY_MINUTES * 60_000);
-  timer.unref();
-  return () => clearInterval(timer);
 }

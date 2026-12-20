@@ -5,7 +5,6 @@ import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import FormField from '@/components/ui/FormField.jsx';
-import PageHeader from '@/components/ui/PageHeader.jsx';
 import Select from '@/components/ui/Select.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
 import { Bars } from '@/features/reports/components/charts.jsx';
@@ -18,6 +17,7 @@ import { useToast } from '@/hooks/useToast.js';
 import { getErrorMessage } from '@/utils/errors.js';
 import OutpassFilters from '../components/OutpassFilters.jsx';
 import { RECORD_FILTERS, useOutpassPortal } from '../outpassMeta.js';
+import ReportHeader from '@/features/reports/components/ReportHeader.jsx';
 
 const KEYS = ['type', ...RECORD_FILTERS];
 const asTable = ({ headers, rows }) => ({ columns: headers.map((label, i) => ({ key: i, label })), rows, rowKey: (_row, i) => i });
@@ -49,7 +49,7 @@ export default function OutpassReportsPage({ title = 'Reports', initial }) {
 
   return (
     <>
-      <PageHeader title={title} description="Choose a report, narrow it with the filters, then export exactly what you see."
+      <ReportHeader title={title} description="Choose a report, narrow it with the filters, then export exactly what you see."
         actions={
           <>
             {role === 'admin' && <Button variant="ghost" leftIcon={CalendarClock} to="/admin/outpass-schedules">Scheduled emails</Button>}

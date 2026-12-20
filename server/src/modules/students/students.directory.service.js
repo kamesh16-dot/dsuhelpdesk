@@ -474,6 +474,27 @@ export async function setRosterStatus(actor, registryId, { active, reason }) {
   return getRosterStudent(registryId);
 }
 
+/**
+ * Delete a roster entry that never registered. Nothing else refers to it apart
+ * from its mentor and class history, which go with it, and import logs (kept,
+ * unlinked).
+ */
+export async function deleteRosterStudent(actor, registryId) {
+  await withTransaction(async (db) => {
+    const { rows } = await db.query(`SELECT sr.* FROM student_registry sr WHERE sr.id = $1 AND ${ROSTER_UNREGISTERED} FOR UPDATE`, [registryId]);
+    const before = rows[0];
+    if (!before) throw ApiError.notFound('Student not found, or already registered (delete the account instead).', 'STUDENT_NOT_FOUND');
+    await db.query('DELETE FROM mentor_assignments WHERE registry_id = $1', [registryId]);
+    await db.query('DELETE FROM student_academic_history WHERE registry_id = $1', [registryId]);
+    await db.query('DELETE FROM student_registry WHERE id = $1', [registryId]);
+    await recordAdminAction(db, actor, {
+      action: 'student.roster_deleted', entityType: 'student_registry', entityId: registryId,
+      entityLabel: `${before.full_name} (${before.register_number})`,
+      previous: { registerNumber: before.register_number, email: before.email, roomId: before.allocated_room_id },
+    });
+  });
+}
+
 const ACCOUNT_COLUMNS = {
   fullName: ['users', 'full_name'], email: ['users', 'email'], mobile: ['users', 'mobile'],
   alternateMobile: ['students', 'alternate_mobile'], department: ['students', 'department'], academicYear: ['students', 'academic_year'],
@@ -627,5 +648,42 @@ export async function saveAcademicDepartment(actor, id, input) {
     }
     await recordAdminAction(db, actor, { action: id ? 'academic_department.updated' : 'academic_department.created', entityType: 'academic_department', entityId: saved.id, entityLabel: saved.name, previous: before, next });
     return { id: saved.id, name: saved.name, code: saved.code, aliases: saved.aliases, isActive: saved.is_active, schoolId: saved.school_id };
+  });
+}
+
+/** What still uses an academic department, with how many of each. */
+const DEPARTMENT_USES = [
+  ['student account(s)', `SELECT count(*) AS n FROM students s JOIN users u ON u.id = s.user_id
+                          WHERE u.deleted_at IS NULL AND (s.department_id = $1 OR lower(btrim(s.department)) = lower($2))`],
+  ['roster student(s)', 'SELECT count(*) AS n FROM student_registry sr WHERE (sr.department_id = $1 OR lower(btrim(sr.department)) = lower($2)) AND ' + ROSTER_UNREGISTERED],
+  ['class(es)', 'SELECT count(*) AS n FROM academic_classes WHERE department_id = $1 AND deleted_at IS NULL'],
+  ['programme(s) it offers', `SELECT count(*) AS n FROM department_programmes dp JOIN programmes p ON p.id = dp.programme_id
+                               WHERE dp.department_id = $1 AND p.deleted_at IS NULL`],
+  ['faculty member(s) based in it', `SELECT count(*) AS n FROM management_staff m JOIN users u ON u.id = m.user_id
+                                      WHERE m.academic_department_id = $1 AND u.deleted_at IS NULL`],
+  ['HOD / AD / mentor assignment(s)', `SELECT (SELECT count(*) FROM hod_assignments WHERE department_id = $1 AND ended_at IS NULL)
+                                            + (SELECT count(*) FROM ad_assignments WHERE department_id = $1 AND ended_at IS NULL)
+                                            + (SELECT count(*) FROM mentor_assignments WHERE department_id = $1 AND ended_at IS NULL) AS n`],
+];
+
+/** Delete an academic department nothing uses any more (soft delete; old outpasses keep it). */
+export async function deleteAcademicDepartment(actor, id) {
+  await withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT * FROM academic_departments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
+    const before = rows[0];
+    if (!before) throw ApiError.notFound('Department not found.', 'DEPARTMENT_NOT_FOUND');
+    const used = [];
+    for (const [label, sql] of DEPARTMENT_USES) {
+      const { rows: [{ n }] } = await db.query(sql, sql.includes('$2') ? [id, before.name] : [id]);
+      if (n > 0) used.push(`${n} ${label}`);
+    }
+    if (used.length) {
+      throw ApiError.conflict(`${before.name} is still in use: ${used.join(', ')}. Move them first, or deactivate the department instead.`, 'DEPARTMENT_IN_USE');
+    }
+    await db.query('UPDATE academic_departments SET deleted_at = now(), is_active = false WHERE id = $1', [id]);
+    await recordAdminAction(db, actor, {
+      action: 'academic_department.deleted', entityType: 'academic_department', entityId: id, entityLabel: before.name,
+      previous: { name: before.name, code: before.code },
+    });
   });
 }

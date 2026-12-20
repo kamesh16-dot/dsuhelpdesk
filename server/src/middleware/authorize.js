@@ -21,3 +21,13 @@ export function authorize(...roles) {
     next();
   };
 }
+
+/**
+ * Super-admin gate: the one admin flagged as super admin. Must run after `authenticate`.
+ * Mounted below authorize(ROLES.ADMIN), so the password-change rule above has already run.
+ */
+export function requireSuperAdmin(req, _res, next) {
+  if (!req.user) throw ApiError.unauthorized('Please sign in to continue.', 'AUTH_REQUIRED');
+  if (!req.user.isSuperAdmin) throw ApiError.forbidden('Only the super admin can do this.', 'SUPER_ADMIN_REQUIRED');
+  next();
+}

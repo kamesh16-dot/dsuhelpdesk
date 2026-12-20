@@ -21,6 +21,7 @@ router.get('/hostels', controller.list);
 router.post('/hostels', body(hostelSchema), controller.create);
 router.get('/hostels/:id', byId, controller.show);
 router.put('/hostels/:id', byId, body(hostelSchema), controller.update);
+router.delete('/hostels/:id', byId, controller.remove);
 router.post('/hostels/:id/status', byId, body(statusSchema), controller.setStatus);
 router.post('/hostels/:id/qr/regenerate', byId, controller.regenerateQr);
 router.post('/hostels/:id/qr/status', byId, body(qrStatusSchema), controller.setQrStatus);

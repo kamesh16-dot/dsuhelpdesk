@@ -6,9 +6,9 @@ import { useAuth } from '@/hooks/useAuth.js';
  * Client-side gate for signed-in areas. This is a UX convenience only —
  * every API endpoint enforces the same rules on the server.
  *
- * @param {{ roles?: string[], allowPasswordChange?: boolean }} props
+ * @param {{ roles?: string[], allowPasswordChange?: boolean, superAdmin?: boolean }} props
  */
-export default function ProtectedRoute({ roles, allowPasswordChange = false }) {
+export default function ProtectedRoute({ roles, allowPasswordChange = false, superAdmin = false }) {
   const { status, user } = useAuth();
   const location = useLocation();
 
@@ -16,6 +16,7 @@ export default function ProtectedRoute({ roles, allowPasswordChange = false }) {
   if (status !== 'authenticated') return <Navigate to="/login" replace state={{ from: location }} />;
   if (user.mustChangePassword && !allowPasswordChange) return <Navigate to="/change-password" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/403" replace />;
+  if (superAdmin && !user.isSuperAdmin) return <Navigate to="/403" replace />;
 
   return <Outlet />;
 }

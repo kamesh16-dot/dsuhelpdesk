@@ -165,3 +165,4 @@ Every item: [docs/outpass/CHECKLIST.md](docs/outpass/CHECKLIST.md).
 - [x] Academic Hierarchy gone from all portals (routes redirect) — client tests
 - [x] Boys-only supervisor skipped for a Girls Hostel complaint; forward/assign across hostels refused; department+hostel fallback — server tests
 - [x] Assign/forward dialogs hide other-hostel staff/supervisors — client tests
+- [x] Typed recipient saved without pressing Add; test email carries the PDF — server + client tests

@@ -31,6 +31,7 @@ a.post('/users', body(v.createUserSchema), controller.createUser);
 a.get('/users/:id', byId, controller.showUser);
 a.patch('/users/:id', byId, body(v.updateUserSchema), controller.updateUser);
 a.post('/users/:id/status', byId, body(v.userStatusSchema), controller.setUserStatus);
+a.delete('/users/:id', byId, controller.deleteUser);
 a.post('/users/:id/reset-password', byId, body(v.resetPasswordSchema), controller.resetUserPassword);
 a.get('/supervisors', query(v.supervisorsQuerySchema), controller.listSupervisors);
 
@@ -42,11 +43,13 @@ a.delete('/departments/:id', byId, controller.deleteDepartment);
 a.get('/state-classifications', controller.listStates);
 a.post('/state-classifications', body(v.createStateSchema), controller.createState);
 a.patch('/state-classifications/:id', byId, body(v.updateStateSchema), controller.updateState);
+a.delete('/state-classifications/:id', byId, controller.deleteState);
 
 a.get('/students', query(v.listStudentsSchema), controller.listStudents);
 a.post('/students/bulk-deactivation/preview', body(v.bulkPreviewSchema), controller.previewBulk);
 a.post('/students/bulk-deactivation', body(v.bulkDeactivateSchema), controller.bulkDeactivate);
 a.get('/students/:id', byId, controller.showStudent);
+a.delete('/students/:id', byId, controller.deleteStudent);
 a.post('/students/:id/deactivate', byId, body(v.deactivateSchema), controller.deactivateStudent);
 a.post('/students/:id/reactivate', byId, body(v.reactivateSchema), controller.reactivateStudent);
 a.post('/students/:id/status', byId, body(v.accountStatusSchema), controller.setStudentStatus);

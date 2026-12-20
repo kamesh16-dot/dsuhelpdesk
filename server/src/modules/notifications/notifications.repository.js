@@ -104,6 +104,12 @@ export async function markRead(userId, notificationId) {
   return rowCount > 0;
 }
 
+/** Delete one of the user's own notifications. */
+export async function deleteForUser(userId, notificationId) {
+  const { rowCount } = await pool.query('DELETE FROM notifications WHERE id = $1 AND user_id = $2', [notificationId, userId]);
+  return rowCount > 0;
+}
+
 export async function markAllRead(userId) {
   const { rowCount } = await pool.query('UPDATE notifications SET read_at = now() WHERE user_id = $1 AND read_at IS NULL', [userId]);
   return rowCount;

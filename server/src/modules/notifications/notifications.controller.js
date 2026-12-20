@@ -19,3 +19,9 @@ export async function markRead(req, res) {
   if (!found) throw ApiError.notFound('Notification not found.');
   sendSuccess(res, { id: req.validated.params.id, isRead: true });
 }
+
+export async function remove(req, res) {
+  const found = await notificationsService.deleteNotification(req.user.id, req.validated.params.id);
+  if (!found) throw ApiError.notFound('Notification not found.');
+  sendSuccess(res, null, { message: 'Notification deleted.' });
+}

@@ -3,7 +3,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import AcademicHierarchyPage from '@/features/academic/AcademicHierarchyPage.jsx';
 import AcademicListPage from '@/features/academic/AcademicListPage.jsx';
 import AcademicStructurePage from '@/features/academic/AcademicStructurePage.jsx';
 import ClassDetailPage from '@/features/academic/ClassDetailPage.jsx';
@@ -94,22 +93,6 @@ describe('academic hierarchy', () => {
   it('links the admin to the directory and other roles to their own student list', () => {
     expect(studentsLink('admin', '/admin', { departmentId: 3 })).toBe('/admin/students?departmentId=3');
     expect(studentsLink('hod', '/hod', { departmentId: 3, mentorId: 9 })).toBe('/hod/students?departmentId=3&mentorId=9');
-  });
-
-  it('shows what the server returned, with missing approvers flagged', async () => {
-    mocks.hierarchy.mockResolvedValue({
-      role: 'hod',
-      schools: [{
-        id: 1, name: 'School of Engineering', dean: { id: 5, name: 'Dean One' },
-        departments: [{ id: 3, name: 'Computer Science', code: 'CSE', isActive: true, hod: { id: 6, name: 'HOD CSE' }, ad: null, students: 12, withoutMentor: 2, mentors: [{ id: 9, name: 'Mentor A', students: 10 }] }],
-      }],
-    });
-    render(<MemoryRouter><AcademicHierarchyPage /></MemoryRouter>);
-    expect(await screen.findByText('School of Engineering')).toBeTruthy();
-    expect(screen.getByText('Computer Science').closest('a').getAttribute('href')).toBe('/hod/students?departmentId=3');
-    expect(screen.getByText('Mentor A · 10').closest('a').getAttribute('href')).toBe('/hod/students?departmentId=3&mentorId=9');
-    expect(screen.getByText('2 without mentor')).toBeTruthy();
-    expect(screen.getByText('Not assigned')).toBeTruthy();
   });
 });
 

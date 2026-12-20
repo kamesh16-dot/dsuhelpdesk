@@ -4,6 +4,7 @@ import { validate } from '../../middleware/validate.js';
 import { actorFrom } from '../../utils/request.js';
 import { sendCreated, sendSuccess } from '../../utils/response.js';
 import { pool } from '../../config/db.js';
+import { ApiError } from '../../utils/ApiError.js';
 import { academicHistory, allocateStudents, listRuns, previewPromotion, runPromotion } from './academic.allocation.js';
 import { classDetail, createClassRange, removeClassMentor, setClassMentor } from './academic.classes.js';
 import { hierarchyFor } from './academic.hierarchy.js';
@@ -54,7 +55,13 @@ const promotionCriteria = z.object({
   fromYear: z.coerce.number().int().min(1).max(6), toSessionId: id,
   schoolId: id.optional(), departmentId: id.optional(), programmeId: id.optional(), batchId: id.optional(), classId: id.optional(),
 });
-const keyOf = (req) => (req.validated.params.entity === 'sections' ? req.validated.params.key.toUpperCase() : id.parse(req.validated.params.key));
+const keyOf = (req) => {
+  const { entity, key } = req.validated.params;
+  if (entity === 'sections') return key.toUpperCase();
+  const parsed = id.safeParse(key);
+  if (!parsed.success) throw ApiError.badRequest('This record id is not valid.', 'INVALID_INPUT');
+  return parsed.data;
+};
 const isToggle = (body) => body && typeof body === 'object' && Object.keys(body).length === 1 && 'isActive' in body;
 const bodyFor = (edit) => (req, res, next) => validate({ body: edit && isToggle(req.body) ? toggle : SCHEMAS[req.validated.params.entity] })(req, res, next);
 

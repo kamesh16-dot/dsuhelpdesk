@@ -17,7 +17,12 @@ export const ROLES = Object.freeze({
   DEAN: 'dean', // assigned schools, or the whole university
 });
 
-export const ALL_ROLES = Object.freeze(Object.values(ROLES));
+/**
+ * The super admin is an admin (role 'admin') flagged in admins.is_super_admin; at most one exists.
+ * It can do everything an admin can, plus manage every account (including the other admins) and
+ * override outpass decisions and complaint statuses.
+ */
+export const SUPER_ADMIN_LABEL = 'Super Admin';
 
 /** Roles stored in the management_staff table. */
 export const MANAGEMENT_ROLES = Object.freeze([ROLES.WARDEN, ROLES.ESTATE_MANAGER, ROLES.SUPERVISOR]);

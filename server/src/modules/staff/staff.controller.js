@@ -32,3 +32,8 @@ export async function resetPassword(req, res) {
     message: 'Password reset. Share the temporary password securely.',
   });
 }
+
+export async function remove(req, res) {
+  await staffService.deleteStaff(actorFrom(req), req.validated.params.id);
+  sendSuccess(res, null, { message: 'Staff member deleted.' });
+}

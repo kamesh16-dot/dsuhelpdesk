@@ -55,6 +55,8 @@ export const createUserSchema = z.object({
   password: passwordSchema.optional(),
   hostelScopes: hostelScopes.optional().default([]),
   departmentIds: departmentIds.optional().default([]),
+  // An estate manager with no hostels and no departments sees everything; the admin must choose that on purpose.
+  coversAllAreas: z.boolean().optional(),
   academicDepartmentId: z.coerce.number().int().positive().nullable().optional(),
   schoolId: z.coerce.number().int().positive().nullable().optional(),
   // An AD can cover one department instead of the whole school.
@@ -70,6 +72,7 @@ export const updateUserSchema = z
     designation: patchText(120),
     hostelScopes: hostelScopes.optional(),
     departmentIds: departmentIds.optional(),
+    coversAllAreas: z.boolean().optional(),
     academicDepartmentId: z.coerce.number().int().positive().nullable().optional(),
     schoolId: z.coerce.number().int().positive().nullable().optional(),
   })

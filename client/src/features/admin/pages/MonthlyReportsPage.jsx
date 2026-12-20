@@ -7,10 +7,10 @@ import Button from '@/components/ui/Button.jsx';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card.jsx';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Modal from '@/components/ui/Modal.jsx';
-import PageHeader from '@/components/ui/PageHeader.jsx';
 import PageLoader from '@/components/ui/PageLoader.jsx';
 import Pagination from '@/components/ui/Pagination.jsx';
 import Select from '@/components/ui/Select.jsx';
@@ -26,6 +26,7 @@ import EntityFormModal from '../components/EntityFormModal.jsx';
 import ReportView from '../components/ReportView.jsx';
 import { useLookups } from '../hooks/useLookups.js';
 import { DEFAULT_PAGE_SIZE } from '@/constants/pagination.js';
+import ReportHeader from '@/features/reports/components/ReportHeader.jsx';
 
 const PAGE_SIZE = DEFAULT_PAGE_SIZE;
 const STATUS_TONES = { ready: 'green', generating: 'blue', failed: 'red', pending: 'amber', sent: 'green', skipped: 'gray' };
@@ -152,7 +153,7 @@ export default function MonthlyReportsPage() {
 
   return (
     <>
-      <PageHeader
+      <ReportHeader
         title="Monthly reports"
         description="Generated automatically on the 1st of every month for the previous month and emailed to the admins and management recipients. You can also preview or generate any range."
       />
@@ -407,6 +408,20 @@ function ReportDialog({ id, onClose, onChanged, download, downloading }) {
               </Button>
             </div>
           )}
+
+          <div className="flex justify-end">
+            <DeleteButton
+              size="sm"
+              title="Delete this report?"
+              message="The stored report, its downloads and its email history are removed. You can generate the same range again at any time."
+              success="Report deleted."
+              onDelete={() => adminApi.monthlyReports.remove(id)}
+              onDeleted={() => {
+                onChanged();
+                onClose();
+              }}
+            />
+          </div>
 
           {data.data && <ReportView report={data.data} />}
 

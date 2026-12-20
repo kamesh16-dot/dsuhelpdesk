@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { reportsApi } from '@/api/reports.api.js';
 import ErrorState from '@/components/ui/ErrorState.jsx';
+import { tableSection } from '@/utils/csv.js';
 import { getErrorMessage } from '@/utils/errors.js';
 import { Bars, Donut, Gauge, Heatmap, TimeLines, VolumeArea } from '../components/charts.jsx';
 import ReportPage from '../components/ReportPage.jsx';
@@ -18,6 +19,21 @@ const ICONS = {
   avg_response_hours: Clock3, avg_resolution_hours: TrendingUp, resolution_rate: Percent, satisfaction: Smile,
 };
 const PRIORITY_LABEL = { emergency: 'Emergency', high: 'High', medium: 'Medium', low: 'Low' };
+const col = (key, label) => ({ key, label, align: 'right' });
+
+/** Every figure behind the dashboard's charts, one CSV section each. */
+function dashboardCsv(data, statusGroups) {
+  return [
+    tableSection('Key indicators', [{ key: 'label', label: 'Measure' }, { key: 'value', label: 'Value' }, { key: 'previous', label: 'Previous period' }, { key: 'change', label: 'Change %' }], data.kpis),
+    tableSection('Complaint trend', [{ key: 'bucket', label: 'Period' }, col('submitted', 'Raised'), col('resolved', 'Resolved'), col('avg_resolution_hours', 'Avg resolution (h)')], data.trend.points),
+    tableSection('Status distribution', [{ key: 'label', label: 'Status' }, col('value', 'Complaints')], statusGroups),
+    tableSection('Priority distribution', [{ key: 'key', label: 'Priority', csv: (r) => PRIORITY_LABEL[r.key] ?? r.key }, col('value', 'Complaints')], data.priority),
+    tableSection('Hostel-wise comparison', [{ key: 'name', label: 'Hostel' }, col('total', 'Raised'), col('resolved', 'Resolved'), col('pending', 'Pending'), col('overdue', 'Overdue')], data.hostels),
+    tableSection('Categories', [{ key: 'name', label: 'Category' }, col('total', 'Raised'), col('resolved', 'Resolved')], data.categories),
+    tableSection('Maintenance staff performance', [{ key: 'name', label: 'Staff' }, col('assigned', 'Assigned'), col('completed', 'Completed'), col('pending', 'Pending')], data.staff),
+    tableSection('Student satisfaction', [{ key: 'rating', label: 'Stars' }, col('value', 'Ratings')], data.ratings),
+  ];
+}
 
 export default function AnalyticsDashboardPage() {
   const navigate = useNavigate();
@@ -33,7 +49,8 @@ export default function AnalyticsDashboardPage() {
   const noComplaints = !loading && data && data.summary.total === 0;
 
   return (
-    <ReportPage title="Analytics Dashboard" description="Live complaint and maintenance analytics" reportType="dashboard" report={report} period={data?.period}>
+    <ReportPage title="Analytics Dashboard" description="Live complaint and maintenance analytics" reportType="dashboard" report={report} period={data?.period}
+      csv={() => dashboardCsv(data, statusGroups)}>
       {error && !data ? (
         <ErrorState message={getErrorMessage(error)} onRetry={reload} />
       ) : (

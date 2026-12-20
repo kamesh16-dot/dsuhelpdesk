@@ -1,6 +1,6 @@
 import { pool, withTransaction } from '../../config/db.js';
 import { assertAssignmentsFit, checkHomeDepartment } from '../academic/academic.rules.js';
-import { ACADEMIC_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
+import { ACADEMIC_ROLES, ROLES, ROLE_LABELS, SUPER_ADMIN_LABEL } from '../../constants/roles.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { rethrowUnique } from '../../utils/dbErrors.js';
 import { hashPassword } from '../../utils/password.js';
@@ -10,6 +10,7 @@ import { diff, recordAdminAction } from '../audit/audit.service.js';
 import { revokeUserSessions } from '../auth/auth.repository.js';
 import * as usersRepository from '../users/users.repository.js';
 import { assignTarget, targetOf } from '../outpass/outpass.admin.service.js';
+import { assertDeletable, softDeleteUser } from '../users/userDeletion.js';
 
 /**
  * Admin-managed accounts for the management roles: Admin (Hostel Coordinator),
@@ -32,7 +33,7 @@ const UNIQUE = {
 const SELECT = `
   SELECT u.id, u.role, u.full_name, u.email, u.mobile, u.is_active, u.must_change_password, u.last_login_at, u.created_at,
          COALESCE(m.employee_code, a.admin_code) AS employee_code,
-         COALESCE(m.designation, a.designation) AS designation, m.academic_department_id,
+         COALESCE(m.designation, a.designation) AS designation, m.academic_department_id, COALESCE(a.is_super_admin, FALSE) AS is_super_admin,
          (SELECT name FROM academic_departments WHERE id = m.academic_department_id) AS academic_department_name,
          -- Schools of the person's home department and active mentor, HOD, AD and dean assignments.
          COALESCE((SELECT json_agg(json_build_object('id', sc.id, 'name', sc.name) ORDER BY sc.name) FROM schools sc
@@ -67,7 +68,8 @@ function toDto(row) {
   return {
     id: row.id,
     role: row.role,
-    roleLabel: ROLE_LABELS[row.role],
+    roleLabel: row.is_super_admin ? SUPER_ADMIN_LABEL : ROLE_LABELS[row.role],
+    isSuperAdmin: row.is_super_admin === true,
     fullName: row.full_name,
     email: row.email,
     mobile: row.mobile,
@@ -132,9 +134,25 @@ async function requireUser(userId, db = pool) {
 
 export const getUser = (userId) => requireUser(userId);
 
-async function validateScopes(role, { hostelScopes = [], departmentIds = [] }, db) {
+/**
+ * Administrator accounts (including the super admin) are managed by the super admin only;
+ * an admin can still manage every other role here.
+ */
+function assertMayManage(actor, role) {
+  if (role === ROLES.ADMIN && !actor.isSuperAdmin) {
+    throw ApiError.forbidden('Only the super admin can create or change administrator accounts.', 'SUPER_ADMIN_REQUIRED');
+  }
+}
+
+async function validateScopes(role, { hostelScopes = [], departmentIds = [], coversAllAreas = false }, db, { checkUnscoped = true } = {}) {
   if (role === ROLES.WARDEN && !hostelScopes.length) {
     throw ApiError.validation('Assign at least one hostel.', { hostelScopes: 'A warden must be assigned at least one hostel or block' });
+  }
+  // No hostels and no departments means "every complaint", so it must be a deliberate choice.
+  if (checkUnscoped && role === ROLES.ESTATE_MANAGER && !hostelScopes.length && !departmentIds.length && !coversAllAreas) {
+    throw ApiError.validation('Choose the areas this estate manager covers.', {
+      departmentIds: 'Choose at least one department or hostel, or tick "Covers all hostels and departments"',
+    });
   }
   for (const scope of hostelScopes) {
     const { rowCount } = scope.blockId
@@ -216,6 +234,7 @@ async function placeInSchool(db, actor, role, userId, schoolId, academicDepartme
 }
 
 export async function createUser(actor, input) {
+  assertMayManage(actor, input.role);
   const temporaryPassword = input.password ?? generateTempPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   const userId = await withTransaction(async (db) => {
@@ -263,9 +282,12 @@ export async function createUser(actor, input) {
 export async function updateUser(actor, userId, input) {
   await withTransaction(async (db) => {
     const before = await requireUser(userId, db);
+    assertMayManage(actor, before.role);
     const hostelScopes = input.hostelScopes ?? before.hostelScopes.map((s) => ({ hostelId: s.hostelId, blockId: s.blockId }));
     const departmentIds = input.departmentIds ?? before.departments.map((d) => d.id);
-    await validateScopes(before.role, { hostelScopes, departmentIds }, db);
+    // Only re-checked when the scopes change, so editing a name doesn't force a decision.
+    const scopesChanged = input.hostelScopes !== undefined || input.departmentIds !== undefined;
+    await validateScopes(before.role, { hostelScopes, departmentIds, coversAllAreas: input.coversAllAreas }, db, { checkUnscoped: scopesChanged });
     try {
       await db.query('UPDATE users SET full_name = COALESCE($2, full_name), email = COALESCE(lower($3), email), mobile = $4 WHERE id = $1', [
         userId,
@@ -320,6 +342,8 @@ export async function setUserStatus(actor, userId, { isActive }) {
   }
   await withTransaction(async (db) => {
     const before = await requireUser(userId, db);
+    assertMayManage(actor, before.role);
+    if (!isActive && before.isSuperAdmin) throw ApiError.conflict('The super admin account cannot be deactivated. Hand the role to another admin first.', 'SUPER_ADMIN_PROTECTED');
     if (before.isActive === isActive) return;
     if (!isActive && before.role === ROLES.ADMIN) {
       const { rows } = await db.query(
@@ -342,11 +366,26 @@ export async function setUserStatus(actor, userId, { isActive }) {
   return requireUser(userId);
 }
 
+/** Delete a deactivated management user with no open work (soft delete). */
+export async function deleteUser(actor, userId) {
+  if (userId === actor.id) throw ApiError.conflict("You can't delete your own account.", 'SELF_DELETION');
+  await withTransaction(async (db) => {
+    const before = await requireUser(userId, db);
+    assertMayManage(actor, before.role);
+    if (before.isSuperAdmin) throw ApiError.conflict('The super admin account cannot be deleted. Hand the role to another admin first.', 'SUPER_ADMIN_PROTECTED');
+    const label = `${before.fullName} (${ROLE_LABELS[before.role]})`;
+    await assertDeletable(db, { id: userId, isActive: before.isActive, label });
+    await softDeleteUser(db, userId);
+    await recordAdminAction(db, actor, { action: 'user.deleted', entityType: 'user', entityId: userId, entityLabel: label, previous: auditView(before) });
+  });
+}
+
 export async function resetUserPassword(actor, userId, { password }) {
   const temporaryPassword = password ?? generateTempPassword();
   const passwordHash = await hashPassword(temporaryPassword);
   await withTransaction(async (db) => {
     const user = await requireUser(userId, db);
+    assertMayManage(actor, user.role);
     await usersRepository.updatePassword(userId, passwordHash, { mustChangePassword: true }, db);
     await revokeUserSessions(userId, { reason: 'password_reset_by_admin' }, db);
     await recordAdminAction(db, actor, {

@@ -13,5 +13,6 @@ router.get('/', validate({ query: listSchema }), controller.list);
 router.get('/unread-count', controller.unreadCount);
 router.post('/read-all', controller.markAllRead);
 router.post('/:id/read', validate({ params: idParamSchema }), controller.markRead);
+router.delete('/:id', validate({ params: idParamSchema }), controller.remove);
 
 export default router;

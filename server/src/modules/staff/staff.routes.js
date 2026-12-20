@@ -19,6 +19,7 @@ router.post('/', validate({ body: createStaffSchema }), controller.create);
 router.get('/:id', byId, controller.show);
 router.put('/:id', byId, validate({ body: updateStaffSchema }), controller.update);
 router.post('/:id/status', byId, validate({ body: staffStatusSchema }), controller.setStatus);
+router.delete('/:id', byId, controller.remove);
 router.post('/:id/reset-password', byId, validate({ body: resetPasswordSchema }), controller.resetPassword);
 
 export default router;

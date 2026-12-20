@@ -9,7 +9,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
 import ErrorState from '@/components/ui/ErrorState.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Modal from '@/components/ui/Modal.jsx';
-import PageHeader from '@/components/ui/PageHeader.jsx';
 import Select from '@/components/ui/Select.jsx';
 import Skeleton from '@/components/ui/Skeleton.jsx';
 import Textarea from '@/components/ui/Textarea.jsx';
@@ -20,6 +19,7 @@ import { getErrorMessage } from '@/utils/errors.js';
 import RecipientPicker from '../components/RecipientPicker.jsx';
 import { SwitchRow } from '../components/ReportUI.jsx';
 import { useReportsBase } from '../useReportFilters.js';
+import ReportHeader from '../components/ReportHeader.jsx';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((label, i) => ({ value: String(i + 1), label }));
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((label, i) => ({ value: String(i + 1), label }));
@@ -45,7 +45,7 @@ export default function EmailReportSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Reports & Analytics" title="Email Report Settings"
+      <ReportHeader eyebrow="Reports & Analytics" title="Email Report Settings"
         description="Automated weekly, monthly and yearly management reports. Schedules stay off until you add recipients and enable them."
         actions={<Button variant="secondary" leftIcon={History} to={`${base}/history?tab=deliveries`}>View delivery history</Button>} />
       <Card className="flex items-start gap-3 border-brand-100 bg-brand-50/50 p-4 text-sm text-slate-700">

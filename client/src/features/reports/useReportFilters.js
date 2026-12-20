@@ -70,9 +70,9 @@ export function useReportFilters() {
   return { filters, apply, clear, key };
 }
 
-/** Base path of the analytics section for the signed-in role ("/admin/analytics", "/warden/analytics"…). */
+/** Base path of the Reports module for the signed-in role ("/admin/reports", "/warden/reports"…). */
 export function useReportsBase() {
   const { user } = useAuth();
   const home = ROLE_META[user?.role]?.home ?? '/admin';
-  return { base: `${home}/analytics`, home, role: user?.role, isAdmin: user?.role === 'admin', isStaff: user?.role === 'staff' };
+  return { base: `${home}/reports`, home, role: user?.role, isAdmin: user?.role === 'admin', isStaff: user?.role === 'staff' };
 }

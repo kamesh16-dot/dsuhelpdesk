@@ -80,6 +80,10 @@ router.patch('/students/roster/:id', validate({ params: idParamSchema, body: ros
 router.post('/students/roster/:id/status', validate({ params: idParamSchema, body: statusSchema }), async (req, res) => {
   sendSuccess(res, await directory.setRosterStatus(actorFrom(req), id(req), req.validated.body));
 });
+router.delete('/students/roster/:id', validate({ params: idParamSchema }), async (req, res) => {
+  await directory.deleteRosterStudent(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Student removed from the roster.' });
+});
 router.patch('/students/:id', validate({ params: idParamSchema, body: accountUpdateSchema }), async (req, res) => {
   await directory.updateAccountStudent(actorFrom(req), id(req), req.validated.body);
   sendSuccess(res, null, { message: 'Student updated.' });
@@ -88,6 +92,10 @@ router.patch('/students/:id', validate({ params: idParamSchema, body: accountUpd
 router.get('/academic-departments', async (req, res) => sendSuccess(res, (await directory.formOptions()).departments));
 router.post('/academic-departments', validate({ body: departmentSchema.required({ name: true }) }), async (req, res) => {
   sendCreated(res, await directory.saveAcademicDepartment(actorFrom(req), null, req.validated.body));
+});
+router.delete('/academic-departments/:id', validate({ params: idParamSchema }), async (req, res) => {
+  await directory.deleteAcademicDepartment(actorFrom(req), id(req));
+  sendSuccess(res, null, { message: 'Department deleted.' });
 });
 router.patch('/academic-departments/:id', validate({ params: idParamSchema, body: departmentSchema }), async (req, res) => {
   sendSuccess(res, await directory.saveAcademicDepartment(actorFrom(req), id(req), req.validated.body));

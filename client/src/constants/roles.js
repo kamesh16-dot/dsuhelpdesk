@@ -17,7 +17,6 @@ export const CONSOLE_ROLES = Object.freeze([ROLES.ADMIN, ROLES.WARDEN, ROLES.EST
 export const ACADEMIC_ROLES = Object.freeze([ROLES.MENTOR, ROLES.HOD, ROLES.AD, ROLES.DEAN]);
 /** Accounts managed on the Management Users page. */
 export const MANAGED_ROLES = Object.freeze([...CONSOLE_ROLES, ...ACADEMIC_ROLES]);
-export const isConsoleRole = (role) => CONSOLE_ROLES.includes(role);
 
 export const ROLE_META = Object.freeze({
   admin: { label: 'Hostel Coordinator (Admin)', short: 'Admin', portal: 'Admin Portal', home: '/admin' },
@@ -31,6 +30,12 @@ export const ROLE_META = Object.freeze({
   staff: { label: 'Maintenance Staff', short: 'Staff', portal: 'Maintenance Portal', home: '/staff' },
   student: { label: 'Student', short: 'Student', portal: 'Student Portal', home: '/student' },
 });
+
+/** The one super admin is an admin account with full control; it keeps the admin portal and gets its own label. */
+export const SUPER_ADMIN_META = Object.freeze({ label: 'Super Admin', short: 'Super Admin', portal: 'Admin Portal · Super Admin', home: '/admin' });
+
+/** Role details for the signed-in user (the super admin gets its own label). */
+export const roleMetaFor = (role, user) => (role === ROLES.ADMIN && user?.isSuperAdmin ? SUPER_ADMIN_META : ROLE_META[role]);
 
 /** The URL segment of a role's portal: "admin", "warden", "estate", "supervisor"… */
 export const portalOf = (role) => ROLE_META[role]?.home.slice(1) ?? role;

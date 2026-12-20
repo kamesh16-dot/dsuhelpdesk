@@ -1,4 +1,4 @@
-import { ACADEMIC_ROLES, MANAGEMENT_ROLES, ROLES, ROLE_LABELS } from '../../constants/roles.js';
+import { ACADEMIC_ROLES, MANAGEMENT_ROLES, ROLES, ROLE_LABELS, SUPER_ADMIN_LABEL } from '../../constants/roles.js';
 
 const ref = (id, fields) => (id ? { id, ...fields } : null);
 
@@ -16,7 +16,8 @@ export function toUserProfile(row) {
     mustChangePassword: row.must_change_password,
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,
-    roleLabel: ROLE_LABELS[row.role],
+    roleLabel: row.is_super_admin ? SUPER_ADMIN_LABEL : ROLE_LABELS[row.role],
+    isSuperAdmin: row.is_super_admin === true,
   };
 
   if (MANAGEMENT_ROLES.includes(row.role) || ACADEMIC_ROLES.includes(row.role)) {
@@ -57,7 +58,7 @@ export function toUserProfile(row) {
     case ROLES.ADMIN:
       return {
         ...base,
-        admin: { adminCode: row.admin_code, designation: row.designation },
+        admin: { adminCode: row.admin_code, designation: row.designation, isSuperAdmin: row.is_super_admin === true },
       };
     case ROLES.STAFF:
       return {

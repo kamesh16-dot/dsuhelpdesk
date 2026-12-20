@@ -481,3 +481,4 @@ export async function listNotifications(userId, query) {
 export const unreadCount = notificationsRepository.unreadCount;
 export const markRead = notificationsRepository.markRead;
 export const markAllRead = notificationsRepository.markAllRead;
+export const deleteNotification = notificationsRepository.deleteForUser;

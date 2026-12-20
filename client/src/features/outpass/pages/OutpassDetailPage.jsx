@@ -88,7 +88,7 @@ export default function OutpassDetailPage() {
             {isStudent && rejected && <Button to={`/student/outpasses/new?from=${id}`} leftIcon={RotateCcw}>Apply again</Button>}
             {role === 'warden' && notice && !notice.readAt && <Button variant="secondary" leftIcon={Eye} loading={busy === 'read'} onClick={() => run('read', () => wardenNoticeApi.markRead(notice.id))}>Mark as read</Button>}
             {can.acknowledge && <Button leftIcon={BadgeCheck} loading={busy === 'ack'} onClick={() => run('ack', () => wardenNoticeApi.acknowledge(notice.id))}>Acknowledge</Button>}
-            {role === 'admin' && <AdminActions outpass={outpass} onChanged={setChanged} />}
+            {role === 'admin' && <AdminActions outpass={outpass} onChanged={setChanged} onReload={() => { setChanged(null); loaded.reload(); }} />}
           </div>
         }
       />

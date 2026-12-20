@@ -4,6 +4,7 @@ import { adminApi } from '@/api/admin.api.js';
 import Alert from '@/components/ui/Alert.jsx';
 import Badge from '@/components/ui/Badge.jsx';
 import Button from '@/components/ui/Button.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import Modal from '@/components/ui/Modal.jsx';
@@ -92,6 +93,14 @@ export default function AcademicDepartmentsDialog({ open, onClose, startAdding =
                     onClick={() => { setErrors({}); setError(''); setForm({ id: d.id, name: d.name, code: d.code ?? '', aliases: (d.aliases ?? []).join(', '), isActive: d.isActive, schoolId: d.schoolId ? String(d.schoolId) : '' }); }}>
                     <Pencil className="size-4" />
                   </Button>
+                  <DeleteButton
+                    iconOnly
+                    title={`Delete ${d.name}?`}
+                    message="Only a department that no student, roster entry, class, programme or faculty assignment uses can be deleted. Otherwise switch it off with Active."
+                    success="Department deleted."
+                    onDelete={() => adminApi.academicDepartments.remove(d.id)}
+                    onDeleted={reload}
+                  />
                 </li>
               ))}
             </ul>

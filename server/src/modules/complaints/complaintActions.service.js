@@ -322,7 +322,6 @@ export async function addManagerRemark(actor, complaintId, { body, visibility, i
   return detailFor(actor, complaintId);
 }
 /** @deprecated name kept for existing imports */
-export const addAdminRemark = addManagerRemark;
 
 /** Supervisor (or estate manager / admin) verifies completed work → Resolved, and forwards it to the student. */
 export async function approve(actor, complaintId, { note }) {
@@ -478,6 +477,50 @@ export async function reopenByAdmin(actor, complaintId, { reason }) {
     assertTransition('reopen', actor.role, complaint.status);
     const { from, reopenNumber } = await reopen(db, actor, complaint, open, context, reason);
     await audit(db, actor, complaint, 'complaint.reopened', { status: from }, { status: 'reopened', reason, reopenNumber });
+  });
+  return detailFor(actor, complaintId);
+}
+
+/** Statuses the super admin can set directly with {@link overrideStatus}. */
+export const OVERRIDE_STATUSES = Object.freeze(['reviewed', 'resolved', 'closed', 'rejected', 'cancelled', 'reopened']);
+
+/**
+ * Super admin override: put a complaint into `status` from any status, outside
+ * the workflow table. A reason is required; the open staff assignment ends,
+ * the timeline records a "status_overridden" event and the usual people are notified.
+ * Reopening still opens a new reopen cycle, so the history stays complete.
+ */
+export async function overrideStatus(actor, complaintId, { status, reason }) {
+  if (!actor.isSuperAdmin) throw ApiError.forbidden('Only the super admin can override a complaint status.', 'SUPER_ADMIN_REQUIRED');
+  if (!OVERRIDE_STATUSES.includes(status)) throw ApiError.validation('Choose a status to set.', { status: `One of: ${OVERRIDE_STATUSES.join(', ')}` });
+  if (!reason?.trim()) throw ApiError.validation('An override needs a reason.', { reason: 'Explain why you are overriding the status' });
+  await withComplaint(actor, complaintId, async (db, complaint, open, context) => {
+    const from = complaint.status;
+    if (from === status) throw ApiError.conflict(`This complaint is already ${status}.`, 'NO_CHANGE');
+    if (status === 'reopened') {
+      if (!isTerminal(from)) throw ApiError.conflict('Only a finished complaint can be reopened.', 'INVALID_TRANSITION');
+      await reopen(db, actor, complaint, open, context, `Super admin override: ${reason}`);
+    } else {
+      if (open) await endAssignment(db, open.id, actor.id, 'super_admin_override');
+      if (status === 'resolved' && reason) await db.query('UPDATE complaints SET resolution_notes = COALESCE(resolution_notes, $2) WHERE id = $1', [complaint.id, reason]);
+      await changeStatus(db, complaint, status, {
+        actorId: actor.id,
+        actorRole: actor.role,
+        note: `Super admin override: ${reason}`,
+        event: 'status_overridden',
+        metadata: { override: true, previousStatus: from },
+      });
+      if (status !== 'reviewed') {
+        await notifications.complaintEvent(db, status, {
+          complaint: forEvent(complaint),
+          staffId: open?.staff_id,
+          staffKeepsAccess: await staffKeepsAccess(db, complaint.id, open?.staff_id),
+          context,
+          note: reason,
+        });
+      }
+    }
+    await audit(db, actor, complaint, 'superadmin.complaint_override', { status: from }, { status, reason });
   });
   return detailFor(actor, complaintId);
 }

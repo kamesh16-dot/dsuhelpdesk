@@ -60,6 +60,12 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+/** True when the API answered that the session is gone (as opposed to the request failing). */
+export function isSessionRejected(error) {
+  const status = error?.response?.status;
+  return status === 401 || status === 403;
+}
+
 const NO_RETRY_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password'];
 
 http.interceptors.response.use(
@@ -75,15 +81,21 @@ http.interceptors.response.use(
     if (!retryable) return Promise.reject(error);
 
     config._retried = true;
+    let fresh;
     try {
-      const { accessToken: fresh } = await refreshSession();
-      config.headers.Authorization = `Bearer ${fresh}`;
-      return http(config);
-    } catch {
-      accessToken = null;
-      sessionExpiredListeners.forEach((listener) => listener());
+      ({ accessToken: fresh } = await refreshSession());
+    } catch (refreshError) {
+      // Sign out only when the server refused the session. A network failure,
+      // timeout, rate limit or server error leaves the session in place, so the
+      // user can simply try again.
+      if (isSessionRejected(refreshError)) {
+        accessToken = null;
+        sessionExpiredListeners.forEach((listener) => listener());
+      }
       return Promise.reject(error);
     }
+    config.headers.Authorization = `Bearer ${fresh}`;
+    return http(config);
   },
 );
 

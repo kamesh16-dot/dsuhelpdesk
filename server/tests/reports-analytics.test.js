@@ -181,11 +181,19 @@ describe('PDF generation, history and email', () => {
   });
 
   it('every report type renders, including an empty period', async () => {
-    for (const reportType of ['dashboard', 'complaints', 'hostels', 'maintenance', 'staff', 'feedback']) {
-      await api.post(admin, '/api/reports/generate', { reportType, filters: { preset: 'custom', from: '2020-02-01', to: '2020-02-29' } });
+    // Every type the API accepts (REPORT_TYPES) must also be allowed by the database (migration 015 added 'students').
+    for (const reportType of ['dashboard', 'complaints', 'hostels', 'maintenance', 'staff', 'feedback', 'students']) {
+      const res = await api.post(admin, '/api/reports/generate', { reportType, filters: { preset: 'custom', from: '2020-02-01', to: '2020-02-29' } });
+      assert.ok(res.status < 300, `${reportType}: ${res.status} ${JSON.stringify(res.body?.error)}`);
     }
     const result = await processReportQueue({ limit: 10 });
-    assert.deepEqual(result, { generated: 6, failed: 0 });
+    assert.deepEqual(result, { generated: 7, failed: 0 });
+  });
+
+  it('a student summary report can be scheduled', async () => {
+    const res = await api.post(admin, '/api/reports/schedules', { name: 'Student summary weekly', frequency: 'weekly', reportType: 'students' });
+    assert.equal(res.status, 201, JSON.stringify(res.body?.error));
+    await api.del(admin, `/api/reports/schedules/${res.body.data.id}`);
   });
 
   it('other users cannot see or download someone else’s report', async () => {

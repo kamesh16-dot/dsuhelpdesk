@@ -5,6 +5,8 @@ import { createApp } from '../src/app.js';
 import { closePool, pool } from '../src/config/db.js';
 import { testOutbox } from '../src/integrations/email/index.js';
 import { resetTestDatabase } from './helpers/testDb.js';
+import { env } from '../src/config/env.js';
+import * as authService from '../src/modules/auth/auth.service.js';
 
 const app = createApp();
 
@@ -79,8 +81,27 @@ describe('POST /api/auth/login', () => {
     const correct = await login(target);
     assert.equal(correct.status, 423);
 
-    await pool.query("UPDATE users SET locked_until = NULL WHERE email = 'joseph.thomas@example.com'");
+    // Only this device is locked out: the student can still sign in elsewhere.
+    const elsewhere = await authService.login(target, { ip: '203.0.113.9', userAgent: 'other-phone' });
+    assert.ok(elsewhere.accessToken);
+
+    await pool.query("DELETE FROM login_attempts WHERE user_id = (SELECT id FROM users WHERE email = 'joseph.thomas@example.com')");
     assert.equal((await login(target)).status, 200);
+  });
+
+  it('locks the whole account only after many failures from several devices', async () => {
+    const target = { identifier: 'STF-F01', password: 'Demo@12345' };
+    const attempts = env.LOGIN_MAX_ATTEMPTS * 4;
+    let last;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      // A new IP every 2 attempts, so no single source reaches its own limit.
+      last = await authService.login({ ...target, password: `wrong-${attempt}x` }, { ip: `198.51.100.${Math.floor(attempt / 2)}`, userAgent: 't' }).catch((err) => err);
+    }
+    assert.equal(last.statusCode, 423);
+    const fresh = await authService.login(target, { ip: '192.0.2.200', userAgent: 't' }).catch((err) => err);
+    assert.equal(fresh.statusCode, 423, 'the account itself is locked now');
+    await pool.query("UPDATE users SET locked_until = NULL WHERE email = 'joseph.thomas@example.com'");
+    await pool.query("DELETE FROM login_attempts WHERE user_id = (SELECT id FROM users WHERE email = 'joseph.thomas@example.com')");
   });
 
   it('only reveals that an account is deactivated after a correct password', async () => {
@@ -152,8 +173,8 @@ describe('Role-based access control (backend enforced)', () => {
 
     const allowed = await request(app).get('/api/admin/admins').set(bearer(token));
     assert.equal(allowed.status, 200);
-    assert.equal(allowed.body.data.length, 3);
-    assert.deepEqual(allowed.body.data.map((admin) => admin.adminCode), ['ADM-01', 'ADM-02', 'ADM-03']);
+    assert.equal(allowed.body.data.length, 4, 'three admins and the super admin');
+    assert.deepEqual(allowed.body.data.map((admin) => admin.adminCode).sort(), ['ADM-01', 'ADM-02', 'ADM-03', 'SUPER-ADMIN']);
   });
 });
 
@@ -230,9 +251,11 @@ describe('Password reset', () => {
   it('responds identically whether or not the account exists', async () => {
     const before = testOutbox.length;
     const unknown = await request(app).post('/api/auth/forgot-password').send({ identifier: 'ghost@example.com' });
+    await authService.passwordResetsSettled();
     assert.equal(testOutbox.length, before, 'no email for unknown accounts');
 
     const known = await request(app).post('/api/auth/forgot-password').send({ identifier: '22CSE1001' });
+    await authService.passwordResetsSettled();
     assert.equal(testOutbox.length, before + 1);
 
     assert.equal(unknown.status, 200);
@@ -244,6 +267,7 @@ describe('Password reset', () => {
     const session = (await login(STUDENT)).body.data.accessToken;
 
     await request(app).post('/api/auth/forgot-password').send({ identifier: 'priya.sharma@example.com' });
+    await authService.passwordResetsSettled();
     const email = testOutbox.at(-1);
     assert.equal(email.to, 'priya.sharma@example.com');
     const token = email.text.match(/#token=([\w-]+)/)?.[1];

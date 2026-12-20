@@ -125,7 +125,7 @@ export default function OutpassSchedulesPage() {
   ];
   return (
     <>
-      <Link to="/admin/outpass-reports" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" aria-hidden="true" /> Outpass reports</Link>
+      <Link to="/admin/reports/outpass" className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800"><ArrowLeft className="size-4" aria-hidden="true" /> Outpass reports</Link>
       <PageHeader title="Scheduled Reports" description="Send outpass reports by email. A period is never sent twice to the same person." actions={<Button leftIcon={Plus} disabled={!data} onClick={() => setDialog({ type: 'form' })}>Add schedule</Button>} />
       <div className="space-y-6">
         <Card className="overflow-hidden"><DataTable columns={schedules} data={data?.schedules} loading={loading && !data} error={error} onRetry={reload} empty={{ icon: CalendarClock, title: 'No scheduled reports' }} /></Card>

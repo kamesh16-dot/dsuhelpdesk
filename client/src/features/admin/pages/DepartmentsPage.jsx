@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button.jsx';
 import { Card, CardHeader } from '@/components/ui/Card.jsx';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.jsx';
 import DataTable from '@/components/ui/DataTable.jsx';
+import DeleteButton from '@/components/ui/DeleteButton.jsx';
 import FormField from '@/components/ui/FormField.jsx';
 import Input from '@/components/ui/Input.jsx';
 import PageHeader from '@/components/ui/PageHeader.jsx';
@@ -93,8 +94,16 @@ export default function DepartmentsPage() {
       key: 'actions',
       header: '',
       render: (row) => (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-1">
           <Button size="sm" variant="ghost" leftIcon={PencilLine} aria-label={`Edit ${row.name}`} onClick={() => setDialog({ type: 'state', item: row })} />
+          <DeleteButton
+            iconOnly
+            title={`Delete ${row.name}?`}
+            message="Students stop seeing this section. Complaints already filed under it keep their label."
+            success="Section deleted."
+            onDelete={() => adminApi.stateClassifications.remove(row.id)}
+            onDeleted={states.reload}
+          />
         </div>
       ),
     },

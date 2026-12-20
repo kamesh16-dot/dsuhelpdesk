@@ -1,12 +1,13 @@
 import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
-import { ROLES, portalOf } from '@/constants/roles.js';
+import { ROLE_META, ROLES, portalOf } from '@/constants/roles.js';
 import ForbiddenPage from '@/features/errors/ForbiddenPage.jsx';
 import NotFoundPage from '@/features/errors/NotFoundPage.jsx';
 import { adRoutes, adminOutpassRoutes, deanRoutes, hodRoutes, mentorRoutes, studentOutpassRoutes, wardenOutpassRoutes } from './outpassRoutes.jsx';
 import AuthLayout from '@/layouts/AuthLayout.jsx';
 import DashboardLayout from '@/layouts/DashboardLayout.jsx';
 import GuestRoute from './GuestRoute.jsx';
+import KeepQuery from './KeepQuery.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import RootRedirect from './RootRedirect.jsx';
 
@@ -48,37 +49,47 @@ const StudentDetailPage = page(() => import('@/features/admin/pages/StudentDetai
 const RosterStudentPage = page(() => import('@/features/admin/pages/RosterStudentPage.jsx'));
 const StudentImportPage = page(() => import('@/features/admin/pages/StudentImportPage.jsx'));
 const StudentImportHistoryPage = page(() => import('@/features/admin/pages/StudentImportHistoryPage.jsx'));
-const StudentAnalyticsPage = page(() => import('@/features/reports/pages/StudentAnalyticsPage.jsx'));
 const QrCodesPage = page(() => import('@/features/admin/pages/QrCodesPage.jsx'));
 const AdminFeedbackPage = page(() => import('@/features/admin/pages/AdminFeedbackPage.jsx'));
-const ReportsPage = page(() => import('@/features/admin/pages/ReportsPage.jsx'));
 const AuditLogsPage = page(() => import('@/features/admin/pages/AuditLogsPage.jsx'));
 const SettingsPage = page(() => import('@/features/admin/pages/SettingsPage.jsx'));
 const UsersPage = page(() => import('@/features/admin/pages/UsersPage.jsx'));
+const SuperAdminOverviewPage = page(() => import('@/features/super-admin/pages/SuperAdminOverviewPage.jsx'));
+const SuperAdminUsersPage = page(() => import('@/features/super-admin/pages/SuperAdminUsersPage.jsx'));
 const DepartmentsPage = page(() => import('@/features/admin/pages/DepartmentsPage.jsx'));
-const MonthlyReportsPage = page(() => import('@/features/admin/pages/MonthlyReportsPage.jsx'));
 const EmailOutboxPage = page(() => import('@/features/admin/pages/EmailOutboxPage.jsx'));
 const DeactivationRequestsPage = page(() => import('@/features/admin/pages/DeactivationRequestsPage.jsx'));
 const LoginActivityPage = page(() => import('@/features/admin/pages/LoginActivityPage.jsx'));
 
-// Reports & Analytics (shared by admin, warden, estate manager, supervisor; staff: own performance)
-const AnalyticsDashboardPage = page(() => import('@/features/reports/pages/AnalyticsDashboardPage.jsx'));
-const ComplaintReportsPage = page(() => import('@/features/reports/pages/ComplaintReportsPage.jsx'));
-const HostelPerformancePage = page(() => import('@/features/reports/pages/HostelPerformancePage.jsx'));
-const MaintenanceReportsPage = page(() => import('@/features/reports/pages/MaintenanceReportsPage.jsx'));
+// Reports: one module for complaint and outpass reports (admin, warden, estate manager, supervisor, approvers).
+const ReportsHubPage = page(() => import('@/features/reports/pages/ReportsHubPage.jsx'));
+// The maintenance staff's own performance page stays in their portal.
 const StaffPerformancePage = page(() => import('@/features/reports/pages/StaffPerformancePage.jsx'));
-const FeedbackReportsPage = page(() => import('@/features/reports/pages/FeedbackReportsPage.jsx'));
-const ReportHistoryPage = page(() => import('@/features/reports/pages/ReportHistoryPage.jsx'));
-const EmailReportSettingsPage = page(() => import('@/features/reports/pages/EmailReportSettingsPage.jsx'));
-const analyticsRoutes = [
-  { path: 'analytics', element: <AnalyticsDashboardPage /> },
-  { path: 'analytics/complaints', element: <ComplaintReportsPage /> },
-  { path: 'analytics/hostels', element: <HostelPerformancePage /> },
-  { path: 'analytics/maintenance', element: <MaintenanceReportsPage /> },
-  { path: 'analytics/staff', element: <StaffPerformancePage /> },
-  { path: 'analytics/feedback', element: <FeedbackReportsPage /> },
-  { path: 'analytics/history', element: <ReportHistoryPage /> },
-];
+
+/** Old report addresses → their place in the Reports module (filters in the query string are kept). */
+const OLD_REPORT_PATHS = {
+  analytics: 'complaints/dashboard',
+  'analytics/complaints': 'complaints/register',
+  'analytics/hostels': 'complaints/hostels',
+  'analytics/maintenance': 'complaints/maintenance',
+  'analytics/staff': 'complaints/staff',
+  'analytics/feedback': 'complaints/feedback',
+  'analytics/students': 'complaints/students',
+  'analytics/history': 'history',
+  'analytics/email-settings': 'settings',
+  'monthly-reports': 'complaints/monthly',
+  'outpass-reports': 'outpass',
+};
+/** The Reports module of one portal; the page itself decides which tabs and report types the role gets. */
+const reportsRoutes = (role) => {
+  const home = ROLE_META[role].home;
+  return [
+    { path: 'reports', element: <ReportsHubPage /> },
+    { path: 'reports/:module', element: <ReportsHubPage /> },
+    { path: 'reports/:module/:type', element: <ReportsHubPage /> },
+    ...Object.entries(OLD_REPORT_PATHS).map(([from, to]) => ({ path: from, element: <KeepQuery to={`${home}/reports/${to}`} /> })),
+  ];
+};
 
 // Warden / Estate Manager / Supervisor (shared complaint console, scoped by the server)
 const ManageDashboard = page(() => import('@/features/manage/pages/ManageDashboard.jsx'));
@@ -163,27 +174,26 @@ export const router = createBrowserRouter([
     { path: 'qr-codes', element: <QrCodesPage /> },
     { path: 'categories', element: <CategoriesPage /> },
     { path: 'feedback', element: <AdminFeedbackPage /> },
-    { path: 'reports', element: <ReportsPage /> },
     { path: 'audit-logs', element: <AuditLogsPage /> },
     { path: 'settings', element: <SettingsPage /> },
     { path: 'users', element: <UsersPage /> },
+    { path: 'super', element: <ProtectedRoute roles={[ROLES.ADMIN]} superAdmin />, children: [
+      { index: true, element: <SuperAdminOverviewPage /> },
+      { path: 'users', element: <SuperAdminUsersPage /> },
+    ] },
     { path: 'departments', element: <DepartmentsPage /> },
-    { path: 'monthly-reports', element: <MonthlyReportsPage /> },
     { path: 'email-outbox', element: <EmailOutboxPage /> },
     { path: 'deactivation-requests', element: <DeactivationRequestsPage /> },
     { path: 'login-activity', element: <LoginActivityPage /> },
     ...adminOutpassRoutes,
-    ...analyticsRoutes,
-    { path: 'analytics/students', element: <StudentAnalyticsPage /> },
-    { path: 'analytics/email-settings', element: <EmailReportSettingsPage /> },
+    ...reportsRoutes(ROLES.ADMIN),
     { path: 'notifications', element: <NotificationsPage /> },
     { path: 'profile', element: <ProfilePage /> },
   ]),
 
   portal(ROLES.WARDEN, [
     { index: true, element: <ManageDashboard /> },
-    ...analyticsRoutes,
-    { path: 'analytics/students', element: <StudentAnalyticsPage /> },
+    ...reportsRoutes(ROLES.WARDEN),
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'students', element: <StudentsPage /> },
@@ -195,7 +205,7 @@ export const router = createBrowserRouter([
 
   portal(ROLES.ESTATE_MANAGER, [
     { index: true, element: <ManageDashboard /> },
-    ...analyticsRoutes,
+    ...reportsRoutes(ROLES.ESTATE_MANAGER),
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
@@ -204,7 +214,7 @@ export const router = createBrowserRouter([
 
   portal(ROLES.SUPERVISOR, [
     { index: true, element: <ManageDashboard /> },
-    ...analyticsRoutes,
+    ...reportsRoutes(ROLES.SUPERVISOR),
     { path: 'complaints', element: <AdminComplaintsPage /> },
     { path: 'complaints/:id', element: <AdminComplaintDetailPage /> },
     { path: 'notifications', element: <NotificationsPage /> },
@@ -213,7 +223,7 @@ export const router = createBrowserRouter([
 
   // Outpass approvers (no access to complaints)
   ...[[ROLES.MENTOR, mentorRoutes], [ROLES.HOD, hodRoutes], [ROLES.AD, adRoutes], [ROLES.DEAN, deanRoutes]].map(([role, routes]) =>
-    portal(role, [...routes, { path: 'notifications', element: <NotificationsPage /> }, { path: 'profile', element: <ProfilePage /> }]),
+    portal(role, [...routes, ...reportsRoutes(role), { path: 'notifications', element: <NotificationsPage /> }, { path: 'profile', element: <ProfilePage /> }]),
   ),
 
   portal(ROLES.STAFF, [
